@@ -50,7 +50,7 @@ Run **`Tag Ontology: Open Graph`** (or click the graph button in the sidebar) to
 
 2D, tree, and 3D modes share one 3-section gear panel:
 
-- **Filters:** Filter by query (`path:`, `file:`, `tag:`, `-` negation), orphans, or existing files.
+- **Filters:** Filter by query (`path:`, `file:`, `tag:`, `-` negation), and show or hide orphans.
 - **Display:** Arrows, text fade threshold, node size, link thickness, tag size mode & basis, focus mode (6 scopes), and label size.
 - **Forces:** Drag tension, center force, repel force, link force, and link distance.
 - **Resets:** Use the `↺` button on **Display** or **Forces** to reset a single section, or the top-right `↺` to reset all defaults.
