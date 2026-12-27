@@ -4,8 +4,8 @@
 
 <h1 align="center">Tag Ontology for VS Code</h1>
 
-[![Visual Studio Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/namhyeonko.tag-ontology?label=VS%20Marketplace&logo=visual-studio-code&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
-[![Visual Studio Marketplace Installs](https://img.shields.io/visual-studio-marketplace/i/namhyeonko.tag-ontology?label=installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![Visual Studio Marketplace Version](https://vsmarketplacebadges.dev/version-short/namhyeonko.tag-ontology.svg?label=VS%20Marketplace&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![Visual Studio Marketplace Installs](https://vsmarketplacebadges.dev/installs-short/namhyeonko.tag-ontology.svg?label=installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
 [![Open VSX Version](https://img.shields.io/open-vsx/v/namhyeonko/tag-ontology?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
 [![Open VSX Downloads](https://img.shields.io/open-vsx/dt/namhyeonko/tag-ontology?label=Open%20VSX%20downloads&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
 [![CI](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml/badge.svg)](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml)
@@ -16,7 +16,7 @@
 
 ## Why Tag Ontology?
 
-Instead of chunking or modifying documentation files, Tag Ontology indexes only the **map**—concept tags, aliases, descriptions, and their `broader` / `related` hierarchy—in a plain JSON dictionary (`.tow/tag-dictionary.json` or `tow/tag-dictionary.json`). Like a textbook's index, **you** visually browse and organize project knowledge while **AI agents** navigate the exact same dictionary deterministically. Read the full [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md).
+**One index for people and AI to find the right book, not a snippet.** Instead of chunking or modifying documentation files, Tag Ontology indexes only the **map**—concept tags, aliases, descriptions, and their `broader` / `related` hierarchy—in a plain JSON dictionary (`.tow/tag-dictionary.json` or `tow/tag-dictionary.json`). Like a textbook's index, **you** visually browse and organize project knowledge while **AI agents** navigate the exact same dictionary deterministically. Read the full [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md).
 
 ## Role in the Ecosystem
 
@@ -59,7 +59,7 @@ code --install-extension namhyeonko.tag-ontology
 | [FAQ](https://github.com/tag-ontology/vscode-tag-ontology/blob/main/docs/faq.md) | Open VSX editors, Git cleanliness, privacy, and read-only vault behavior |
 | [Architecture](https://github.com/tag-ontology/vscode-tag-ontology/blob/main/docs/architecture.md) | Host/webview process split, CSP sandbox, and lazy-loaded graph chunks |
 | [Development Guide](https://github.com/tag-ontology/vscode-tag-ontology/blob/main/docs/development.md) | Local builds, tests, smoke tests, and linking core packages |
-| [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md) | Core "Index the map, not the text" philosophy |
+| [Philosophy](https://github.com/tag-ontology/tag-ontology/blob/main/docs/philosophy.md) | “One index for people and AI to find the right book, not a snippet”: the core philosophy |
 | [CLI & Dictionary Contract](https://github.com/tag-ontology/tag-ontology/blob/main/docs/cli.md) | Complete JSON schema, validation rules, and `tag-ontology` CLI reference |
 | [Contributing](https://github.com/tag-ontology/vscode-tag-ontology/blob/main/CONTRIBUTING.md) | PR guidelines and release workflow |
 
