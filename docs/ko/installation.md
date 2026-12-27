@@ -33,7 +33,7 @@ code --install-extension namhyeonko.tag-ontology
 code --install-extension tag-ontology-X.Y.Z.vsix
 ```
 
-또는 명령 팔레트(`Ctrl+Shift+P` / `Cmd+Shift+P`)를 열고 **`Extensions: Install from VSIX…`**을 실행하세요.
+또는 명령 팔레트(`Ctrl+Shift+P` / `Cmd+Shift+P`)를 열고 **`Extensions: Install from VSIX…`**를 실행하세요.
 
 ## 업데이트
 
