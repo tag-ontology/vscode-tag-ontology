@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.3.2 — 2026-12-28
+
+Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code `1.90.0+`.
+
+### Fixed
+
+- **Changing a tag in your notes could change other frontmatter:** When you renamed a tag with the "also update notes" option, or replaced an alias in **Dictionary check**, the whole frontmatter was written again. Long numbers and numbers with a leading zero lost digits (`zip: 01234` became `1234`), and spacing changed. Now only the tag itself changes.
+
+[Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.1...0.3.2)
+
 ## 0.3.1 — 2026-12-24
 
 Built on `tag-ontology` `0.7.1` and `@tag-ontology/ui` `0.1.5`. Requires VS Code `1.90.0+`.
