@@ -6,7 +6,9 @@ Yes. **Tag Ontology for VS Code** is published to both [Open VSX](https://open-v
 
 ## Does Tag Ontology modify my Markdown or source files?
 
-Never. All edits from the sidebar write exclusively to the tag dictionary JSON (`tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, or `Tag-Dictionary.json`). Your Markdown notes and code files remain untouched.
+Not unless you ask it to. Edits in the sidebar are written to the tag dictionary JSON (`tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, or `Tag-Dictionary.json`).
+
+The one exception is renaming a tag that your project's notes use. The form then shows a checkbox, off by default, that also updates the tag in those Markdown notes: in the frontmatter `tags` and in inline `#tag`s. Nothing else in the notes changes, and code files are never edited.
 
 ## Will `.tow/` pollute my project's Git history?
 
