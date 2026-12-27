@@ -33,7 +33,7 @@ This extension is the **VS Code / Open VSX client** for the Tag Ontology ecosyst
 ## Core Features
 
 - **Six Fast, Lazy-Loaded Graph Modes:** Powered by [`@tag-ontology/ui`](https://www.npmjs.com/package/@tag-ontology/ui) — **Force**, **Vertical tree**, **Horizontal tree**, **Mind map**, **3D (beta)**, and **Ontology explorer (beta)**. 3D, Mind map, and Explorer bundles are code-split and loaded on demand so the 2D graph opens fast.
-- **Sidebar Dictionary & Safe Editing:** Search tags by name or alias, inspect parent/child/related links and tagged documents, edit with external-conflict detection, and run **Dictionary check**. Your Markdown notes stay as they are, unless you choose to update them when renaming a tag.
+- **Sidebar Dictionary & Safe Editing:** Search tags by name or alias, inspect parent/child/related links and tagged documents, edit with external-conflict detection, and run **Dictionary check**. Your Markdown notes stay as they are, unless you choose to update their tags too.
 - **Connected Obsidian Vault:** Detects your connected vault (`~/.tow/config.json` or `$TOW_VAULT`) so you can browse vault notes read-only and import concepts (with their broader chain) into your project dictionary.
 - **Shared Controls, Depth Colors & Focus Modes:** 3-section gear panel (**Filters**, **Display**, **Forces** with `↺` section-header resets), 6 unified Focus modes, flexible tag sizing, customizable depth color palettes, and **11 languages**.
 

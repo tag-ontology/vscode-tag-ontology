@@ -8,7 +8,12 @@ Yes. **Tag Ontology for VS Code** is published to both [Open VSX](https://open-v
 
 Not unless you ask it to. Edits in the sidebar are written to the tag dictionary JSON (`tow/tag-dictionary.json`, `.tow/tag-dictionary.json`, or `Tag-Dictionary.json`).
 
-The one exception is renaming a tag that your project's notes use. The form then shows a checkbox, off by default, that also updates the tag in those Markdown notes: in the frontmatter `tags` and in inline `#tag`s. Nothing else in the notes changes, and code files are never edited.
+You can choose to change a tag in your project's Markdown notes in two places:
+
+- **Renaming a tag:** a checkbox, off by default, also updates the notes that use the tag.
+- **Dictionary check:** the pencil next to an alias replaces it in your notes with the dictionary name, after you confirm.
+
+Both change the frontmatter `tags` and inline `#tag`s. When a frontmatter tag changes, the spacing and line breaks of the rest of that frontmatter may change too; its values stay the same. Code files are never edited.
 
 ## Will `.tow/` pollute my project's Git history?
 
