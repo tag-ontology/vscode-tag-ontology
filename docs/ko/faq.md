@@ -6,7 +6,14 @@
 
 ## Tag Ontology가 Markdown 파일이나 소스 파일을 수정하나요?
 
-아니요, 절대 수정하지 않습니다. 사이드바에서 수행하는 모든 편집은 태그 사전 JSON(`tow/tag-dictionary.json`, `.tow/tag-dictionary.json` 또는 `Tag-Dictionary.json`)에만 기록됩니다. Markdown 노트와 코드 파일은 그대로 유지됩니다.
+직접 선택하지 않는 한 수정하지 않습니다. 사이드바에서 편집한 내용은 태그 사전 JSON(`tow/tag-dictionary.json`, `.tow/tag-dictionary.json` 또는 `Tag-Dictionary.json`)에 기록됩니다.
+
+프로젝트의 Markdown 노트까지 바꾸도록 선택할 수 있는 곳은 두 군데입니다.
+
+- **태그 이름 변경:** 기본으로 꺼져 있는 체크박스를 켜면 그 태그를 쓰는 노트도 함께 바뀝니다.
+- **사전 검사:** 별칭 옆의 연필 버튼을 누르고 확인하면, 노트에 쓰인 별칭이 사전의 태그 이름으로 바뀝니다.
+
+두 경우 모두 프론트매터의 `tags`와 본문의 `#태그`를 바꿉니다. 노트의 다른 내용은 바뀌지 않습니다. 코드 파일은 절대 편집하지 않습니다.
 
 ## `.tow/` 폴더가 프로젝트의 Git 이력을 오염시키지 않나요?
 
