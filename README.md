@@ -4,13 +4,14 @@
 
 <h1 align="center">Tag Ontology for VS Code</h1>
 
-[![Visual Studio Marketplace Version](https://vsmarketplacebadges.dev/version-short/namhyeonko.tag-ontology.svg?label=VS%20Marketplace&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
-[![Visual Studio Marketplace Installs](https://vsmarketplacebadges.dev/installs-short/namhyeonko.tag-ontology.svg?label=installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
-[![Open VSX Version](https://img.shields.io/open-vsx/v/namhyeonko/tag-ontology?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
-[![Open VSX Downloads](https://img.shields.io/open-vsx/dt/namhyeonko/tag-ontology?label=Open%20VSX%20downloads&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
-[![CI](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml/badge.svg)](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/tag-ontology/vscode-tag-ontology?logo=github)](https://github.com/tag-ontology/vscode-tag-ontology/releases/latest)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![VS Marketplace](https://vsmarketplacebadges.dev/version-short/namhyeonko.tag-ontology.svg?label=VS%20Marketplace&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![VS Marketplace installs](https://vsmarketplacebadges.dev/installs-short/namhyeonko.tag-ontology.svg?label=VS%20Marketplace%20installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![Open VSX](https://img.shields.io/open-vsx/v/namhyeonko/tag-ontology?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
+[![Open VSX downloads](https://img.shields.io/open-vsx/dt/namhyeonko/tag-ontology?label=Open%20VSX%20downloads&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
+[![Stars](https://img.shields.io/github/stars/tag-ontology/vscode-tag-ontology?style=flat&label=Stars&color=E3B341)](https://github.com/tag-ontology/vscode-tag-ontology)
+[![CI](https://img.shields.io/github/actions/workflow/status/tag-ontology/vscode-tag-ontology/ci.yml?branch=main&label=CI)](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml)
+[![docs](https://img.shields.io/badge/docs-tag--ontology-8B5CF6)](https://tag-ontology.github.io/docs/vscode/installation/)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Link your tags the way you link notes — right inside VS Code, Cursor, and Open VSX editors.**
 
