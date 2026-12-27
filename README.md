@@ -4,8 +4,8 @@
 
 <h1 align="center">Tag Ontology for VS Code</h1>
 
-[![Visual Studio Marketplace Version](https://img.shields.io/visual-studio-marketplace/v/namhyeonko.tag-ontology?label=VS%20Marketplace&logo=visual-studio-code&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
-[![Visual Studio Marketplace Installs](https://img.shields.io/visual-studio-marketplace/i/namhyeonko.tag-ontology?label=installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![Visual Studio Marketplace Version](https://vsmarketplacebadges.dev/version-short/namhyeonko.tag-ontology.svg?label=VS%20Marketplace&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
+[![Visual Studio Marketplace Installs](https://vsmarketplacebadges.dev/installs-short/namhyeonko.tag-ontology.svg?label=installs&color=007ACC)](https://marketplace.visualstudio.com/items?itemName=namhyeonko.tag-ontology)
 [![Open VSX Version](https://img.shields.io/open-vsx/v/namhyeonko/tag-ontology?label=Open%20VSX&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
 [![Open VSX Downloads](https://img.shields.io/open-vsx/dt/namhyeonko/tag-ontology?label=Open%20VSX%20downloads&color=a60ee5)](https://open-vsx.org/extension/namhyeonko/tag-ontology)
 [![CI](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml/badge.svg)](https://github.com/tag-ontology/vscode-tag-ontology/actions/workflows/ci.yml)
