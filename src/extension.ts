@@ -9,6 +9,7 @@ import {
   resizePalette, resolveLocale, rewriteNoteTag, savePalette, setLocale, t, tPlural, type ViewSettings,
 } from 'tag-ontology/view';
 import { importChanges, missingBroader, saveChanges } from './host/dictionary.ts';
+import { rewriteOverlayTags } from './host/documents.ts';
 import { ancestorsToExpand, coerceLayout, pruneExpanded, toggleExpandedList } from './host/graph-sync.ts';
 import { paletteUpdates } from './host/palettes.ts';
 import { ConfigError } from './host/project.ts';
@@ -16,6 +17,7 @@ import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
+import { readUtf8 } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -24,25 +26,36 @@ const VAULT_SCHEME = 'tag-ontology-vault';
 const GRAPH_STATE_KEY = 'tagOntology.graphState';
 
 function rewriteProjectNotes(snapshot: Snapshot, from: string, to: string, paths: readonly string[]): number {
-  let updated = 0;
+  // A document can have its tags in its own text, in `.tow/`, or in both: count it once.
+  const updated = new Set<string>();
+  const left: string[] = [];
+  try {
+    for (const path of rewriteOverlayTags(snapshot.root, from, to, paths)) updated.add(path);
+  } catch (error) {
+    showError(error);
+  }
   for (const rel of paths) {
     const file = documentFile(snapshot, rel);
     if (!file) continue;
     try {
-      const before = readFileSync(file, 'utf8');
+      // Strict: a note in another encoding would lose the characters that are not UTF-8.
+      const before = readUtf8(file);
       const res = rewriteNoteTag(before, from, to);
       if (res.changed) {
         writeFileSync(file, res.text, 'utf8');
-        updated++;
+        updated.add(rel);
       }
     } catch {
-      // Skip unreadable or vanished files without aborting the remaining notes.
+      left.push(rel);
     }
   }
-  if (updated > 0) {
-    void vscode.window.showInformationMessage(tPlural('sidebar.renameNotesUpdated', updated, { from, to }));
+  if (updated.size > 0) {
+    void vscode.window.showInformationMessage(tPlural('sidebar.renameNotesUpdated', updated.size, { from, to }));
   }
-  return updated;
+  if (left.length > 0) {
+    void vscode.window.showWarningMessage(vt('vscode.notesLeft', { paths: left.join(', ') }));
+  }
+  return updated.size;
 }
 
 /** Extension public API exposed from `activate` for integration and smoke tests. */
@@ -95,6 +108,11 @@ function isChange(value: unknown): value is Change {
   return false;
 }
 
+function isNoteRewrite(value: unknown): value is { from: string; to: string; paths: string[] } {
+  return isRecord(value) && typeof value.from === 'string' && typeof value.to === 'string'
+    && Array.isArray(value.paths) && value.paths.every(path => typeof path === 'string');
+}
+
 function isGraphMode(value: unknown): value is GraphMode {
   return value === 'force' || value === 'mindmap' || value === 'tree' || value === 'tree-horizontal' || value === '3d' || value === 'explorer';
 }
@@ -127,8 +145,13 @@ function asWebviewMessage(raw: unknown): WebviewMessage | null {
         : null;
     case 'save-change':
       return isChange(raw.change) && isRecord(raw.base)
-        ? { type: 'save-change', change: raw.change, base: raw.base as RawDictionary }
+        ? {
+          type: 'save-change', change: raw.change, base: raw.base as RawDictionary,
+          ...(isNoteRewrite(raw.rewriteNotes) && { rewriteNotes: raw.rewriteNotes }),
+        }
         : null;
+    case 'rewrite-notes':
+      return isNoteRewrite(raw) ? { type: 'rewrite-notes', from: raw.from, to: raw.to, paths: raw.paths } : null;
     case 'open-graph':
       return raw.tag === undefined || typeof raw.tag === 'string'
         ? { type: 'open-graph', ...(raw.tag !== undefined && { tag: raw.tag }) }

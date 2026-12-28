@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { Api } from '../../src/extension.ts';
@@ -147,4 +147,33 @@ export async function run(): Promise<void> {
     type: 'update-settings',
     patch: { tagSizeMode: 'visible', tagSizeBasis: 'tag+link', noteLinkSize: true, focusMode: 'off' },
   });
+
+  // Both requests of the sidebar that change the notes reach them: their text, and the tags they have in .tow/.
+  const touched = ['.tow/documents.json', '.tow/tag-dictionary.json', 'docs/guide.md'].map(path => join(projectRoot, path));
+  const originals = touched.map(file => readFileSync(file));
+  const tagsOf = (path: string) => api.snapshot()?.documents.find(document => document.path === path)?.tags;
+  const paths = ['README.md', 'docs/guide.md'];
+  // A note in another encoding: bytes that are not UTF-8 must not be saved as something else.
+  const latin1 = join(projectRoot, 'docs/latin1.md');
+  const latin1Bytes = Buffer.from('---\ntags: [rag]\n---\ncaf\xe9\n', 'latin1');
+  try {
+    writeFileSync(latin1, latin1Bytes);
+    await api.reload();
+    assert.deepEqual(tagsOf('docs/latin1.md'), ['rag']);
+    await api.receive({ type: 'rewrite-notes', from: 'rag', to: 'retrieval', paths: ['docs/latin1.md'] });
+    assert.deepEqual(readFileSync(latin1), latin1Bytes);
+    await api.receive({ type: 'rewrite-notes', from: 'rag', to: 'retrieval', paths });
+    assert.deepEqual(tagsOf('README.md'), ['retrieval']);
+    const base: unknown = JSON.parse(readFileSync(touched[1]!, 'utf8'));
+    const draft = { name: 'search', description: 'x', aliases: [], parents: ['rag'], children: [], related: [] };
+    await api.receive({
+      type: 'save-change', change: { kind: 'edit', tag: 'retrieval', draft }, base,
+      rewriteNotes: { from: 'retrieval', to: 'search', paths },
+    });
+    assert.deepEqual(paths.map(tagsOf), [['search'], ['search']]);
+    assert.deepEqual(JSON.parse(readFileSync(touched[0]!, 'utf8')), { 'README.md': { tags: ['search'], sha256: '0' } });
+  } finally {
+    rmSync(latin1, { force: true });
+    for (const [i, file] of touched.entries()) writeFileSync(file, originals[i]!);
+  }
 }

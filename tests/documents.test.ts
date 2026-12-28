@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { OVERLAY_FILES, collectDocuments, type DocumentInfo } from '../src/host/documents.ts';
+import { OVERLAY_FILES, collectDocuments, rewriteOverlayTags, type DocumentInfo } from '../src/host/documents.ts';
 
 interface TempWorkspace {
   root: string;
@@ -183,5 +183,41 @@ test('collectDocuments works without overlay files', () => {
       result.documents.map(({ path, tags, links }) => ({ path, tags, links })),
       [{ path: 'a.md', tags: [], links: [] }],
     );
+  });
+});
+
+test('rewriteOverlayTags renames a tag in both overlay files and keeps the rest of each entry', () => {
+  withTempWorkspace(({ root, note, json, writeText, doc }) => {
+    for (const path of ['a.md', 'b.md', 'c.md', 'd.md', 'e.md']) note(path, '');
+    json('.tow/documents.json', {
+      'a.md': { tags: ['RAG', 'llm'], sha256: '0', updated: '2026-12-29' },
+      './b.md': { tags: ['rag', 'retrieval'], sha256: '1' },
+      'c.md': { tags: ['ragged'], sha256: '2' },
+      'd.md': { tags: ['rag'], sha256: '3' },
+      'e.md': { tags: ['Retrieval', 'rag'] },
+    });
+    writeText('.tow/documents.local.json', '{\r\n"a.md": {"tags": ["#rag"]}\r\n}\r\n');
+    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'retrieval', ['a.md', 'b.md', 'c.md', 'e.md']), ['a.md', 'b.md', 'e.md']);
+    assert.deepEqual(JSON.parse(readFileSync(join(root, '.tow/documents.json'), 'utf8')), {
+      'a.md': { tags: ['retrieval', 'llm'], sha256: '0', updated: '2026-12-29' },
+      './b.md': { tags: ['retrieval'], sha256: '1' },
+      'c.md': { tags: ['ragged'], sha256: '2' },
+      'd.md': { tags: ['rag'], sha256: '3' },
+      'e.md': { tags: ['Retrieval'] },
+    });
+    assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), '{\r\n"a.md": {"tags": ["retrieval"]}\r\n}\r\n');
+    assert.deepEqual(doc('a.md').tags, ['retrieval', 'llm']);
+  });
+});
+
+test('rewriteOverlayTags leaves unrelated, malformed and missing overlay files alone', () => {
+  withTempWorkspace(({ root, writeText }) => {
+    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), []);
+    const other = '{ "a.md": { "tags": ["llm"] } }', broken = '{ "a.md": { "tags": "rag" } }';
+    writeText('.tow/documents.json', other);
+    writeText('.tow/documents.local.json', broken);
+    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), []);
+    assert.equal(readFileSync(join(root, '.tow/documents.json'), 'utf8'), other);
+    assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), broken);
   });
 });
