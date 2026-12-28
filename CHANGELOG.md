@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Changing a tag in your notes did nothing:** Since 0.3.0, renaming a tag with the "also update notes" option renamed it only in the dictionary, and the pencil in **Dictionary check** had no effect. Both now change the notes.
+- **Tags in `.tow/` are changed too:** Documents whose tags are in `.tow/documents.json` or `.tow/documents.local.json` follow the new name together with the notes.
+
 ## 0.3.2 — 2026-12-28
 
 Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code `1.90.0+`.

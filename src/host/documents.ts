@@ -1,8 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Issue } from 'tag-ontology';
-import { OverlayError, overlayIssues, readOverlay, resolveLink, scan } from 'tag-ontology/vault';
+import type { Issue, RawDictionary } from 'tag-ontology';
+import { OverlayError, overlayIssues, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
 import { inDocs } from './project.ts';
+import { readUtf8 } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
 export interface DocumentInfo {
@@ -75,4 +76,39 @@ export function collectDocuments(
   const issues = [...scanIssues, ...overlayIssues(root, overlay, new Set(collectedPaths))];
 
   return { documents, issues, errors };
+}
+
+/**
+ * Replace the tag `from` with `to` in the overlay entries of `paths`, ignoring case and a leading `#`, and return the
+ * paths that changed. Everything else in an entry stays. A file whose shape is wrong is left alone, as is a missing one.
+ */
+export function rewriteOverlayTags(root: string, from: string, to: string, paths: readonly string[]): string[] {
+  const wanted = new Set(paths);
+  const old = from.toLowerCase();
+  const changed = new Set<string>();
+  for (const name of OVERLAY_FILES) {
+    const file = join(root, name);
+    if (!existsSync(file)) continue;
+    try {
+      readOverlay(root, [name]);
+    } catch (error) {
+      if (error instanceof OverlayError) continue;
+      throw error;
+    }
+    const text = readUtf8(file);
+    const entries = JSON.parse(text) as Record<string, { tags: string[] }>;
+    const here: string[] = [];
+    for (const [key, entry] of Object.entries(entries)) {
+      const path = key.replace(/^\.\//, '');
+      const tags = entry.tags.map(tag => (tag.trim().replace(/^#/, '').toLowerCase() === old ? to : tag));
+      if (!wanted.has(path) || tags.every((tag, i) => tag === entry.tags[i])) continue;
+      entry.tags = [...new Set(tags)];
+      here.push(path);
+    }
+    if (here.length === 0) continue;
+    // The one-entry-per-line form that TOW writes too.
+    writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
+    for (const path of here) changed.add(path);
+  }
+  return [...changed];
 }
