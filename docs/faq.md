@@ -13,7 +13,7 @@ You can choose to change a tag in your project's Markdown notes in two places:
 - **Renaming a tag:** a checkbox, off by default, also updates the notes that use the tag.
 - **Dictionary check:** the pencil next to an alias replaces it in your notes with the dictionary name, after you confirm.
 
-Both change the frontmatter `tags` and inline `#tag`s. Nothing else in the notes changes. Code files are never edited.
+Both change the frontmatter `tags`, inline `#tag`s, and the document tags in `.tow/`. Nothing else in the notes changes. A note that is not UTF-8 is left as it is, and you are told which. Code files are never edited.
 
 ## Will `.tow/` pollute my project's Git history?
 
