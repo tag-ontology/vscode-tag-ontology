@@ -17,6 +17,7 @@ import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
+import { readUtf8 } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -27,6 +28,7 @@ const GRAPH_STATE_KEY = 'tagOntology.graphState';
 function rewriteProjectNotes(snapshot: Snapshot, from: string, to: string, paths: readonly string[]): number {
   // A document can have its tags in its own text, in `.tow/`, or in both: count it once.
   const updated = new Set<string>();
+  const left: string[] = [];
   try {
     for (const path of rewriteOverlayTags(snapshot.root, from, to, paths)) updated.add(path);
   } catch (error) {
@@ -36,18 +38,22 @@ function rewriteProjectNotes(snapshot: Snapshot, from: string, to: string, paths
     const file = documentFile(snapshot, rel);
     if (!file) continue;
     try {
-      const before = readFileSync(file, 'utf8');
+      // Strict: a note in another encoding would lose the characters that are not UTF-8.
+      const before = readUtf8(file);
       const res = rewriteNoteTag(before, from, to);
       if (res.changed) {
         writeFileSync(file, res.text, 'utf8');
         updated.add(rel);
       }
     } catch {
-      // Skip unreadable or vanished files without aborting the remaining notes.
+      left.push(rel);
     }
   }
   if (updated.size > 0) {
     void vscode.window.showInformationMessage(tPlural('sidebar.renameNotesUpdated', updated.size, { from, to }));
+  }
+  if (left.length > 0) {
+    void vscode.window.showWarningMessage(vt('vscode.notesLeft', { paths: left.join(', ') }));
   }
   return updated.size;
 }

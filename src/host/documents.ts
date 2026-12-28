@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Issue, RawDictionary } from 'tag-ontology';
 import { OverlayError, overlayIssues, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
@@ -100,14 +100,21 @@ export function rewriteOverlayTags(root: string, from: string, to: string, paths
     const here: string[] = [];
     for (const [key, entry] of Object.entries(entries)) {
       const path = key.replace(/^\.\//, '');
-      const tags = entry.tags.map(tag => (tag.trim().replace(/^#/, '').toLowerCase() === old ? to : tag));
-      if (!wanted.has(path) || tags.every((tag, i) => tag === entry.tags[i])) continue;
-      entry.tags = [...new Set(tags)];
+      const plain = (tag: string): string => tag.trim().replace(/^#/, '').toLowerCase();
+      if (!wanted.has(path) || !entry.tags.some(tag => plain(tag) === old)) continue;
+      // An entry that has the new tag already, in any case, keeps its own.
+      let present = old !== to.toLowerCase() && entry.tags.some(tag => plain(tag) === to.toLowerCase());
+      entry.tags = entry.tags.flatMap(tag => {
+        if (plain(tag) !== old) return [tag];
+        if (present) return [];
+        present = true;
+        return [to];
+      });
       here.push(path);
     }
     if (here.length === 0) continue;
     // The one-entry-per-line form that TOW writes too.
-    writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
+    writeDictionary(realpathSync(file), entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
     for (const path of here) changed.add(path);
   }
   return [...changed];

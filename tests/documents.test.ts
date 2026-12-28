@@ -188,20 +188,22 @@ test('collectDocuments works without overlay files', () => {
 
 test('rewriteOverlayTags renames a tag in both overlay files and keeps the rest of each entry', () => {
   withTempWorkspace(({ root, note, json, writeText, doc }) => {
-    for (const path of ['a.md', 'b.md', 'c.md', 'd.md']) note(path, '');
+    for (const path of ['a.md', 'b.md', 'c.md', 'd.md', 'e.md']) note(path, '');
     json('.tow/documents.json', {
       'a.md': { tags: ['RAG', 'llm'], sha256: '0', updated: '2026-12-29' },
       './b.md': { tags: ['rag', 'retrieval'], sha256: '1' },
       'c.md': { tags: ['ragged'], sha256: '2' },
       'd.md': { tags: ['rag'], sha256: '3' },
+      'e.md': { tags: ['Retrieval', 'rag'] },
     });
     writeText('.tow/documents.local.json', '{\r\n"a.md": {"tags": ["#rag"]}\r\n}\r\n');
-    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'retrieval', ['a.md', 'b.md', 'c.md']), ['a.md', 'b.md']);
+    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'retrieval', ['a.md', 'b.md', 'c.md', 'e.md']), ['a.md', 'b.md', 'e.md']);
     assert.deepEqual(JSON.parse(readFileSync(join(root, '.tow/documents.json'), 'utf8')), {
       'a.md': { tags: ['retrieval', 'llm'], sha256: '0', updated: '2026-12-29' },
       './b.md': { tags: ['retrieval'], sha256: '1' },
       'c.md': { tags: ['ragged'], sha256: '2' },
       'd.md': { tags: ['rag'], sha256: '3' },
+      'e.md': { tags: ['Retrieval'] },
     });
     assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), '{\r\n"a.md": {"tags": ["retrieval"]}\r\n}\r\n');
     assert.deepEqual(doc('a.md').tags, ['retrieval', 'llm']);
