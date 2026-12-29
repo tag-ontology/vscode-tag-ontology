@@ -6,6 +6,7 @@ import {
 } from 'tag-ontology/vault';
 import { rewriteNoteTag } from 'tag-ontology/view';
 import { saveChanges, type SaveResult } from './dictionary.ts';
+import { requireSettings } from './project.ts';
 import { errorMessage } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
@@ -89,6 +90,7 @@ export interface TagRewrite {
 
 /** Work out changing `from` to `to` in the documents at `paths`, and check that it can be written, before anything is. */
 export function planTagRewrite(root: string, from: string, to: string, paths: readonly string[]): TagRewrite {
+  named(root, () => { requireSettings(root); });
   const left: string[] = [], outside: string[] = [], able: string[] = [];
   const notes: Array<{ path: string; file: string; before: string; after: string }> = [];
   for (const path of paths) {

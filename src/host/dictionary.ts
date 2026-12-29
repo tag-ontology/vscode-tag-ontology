@@ -14,6 +14,7 @@ import {
   type RawDictionary,
 } from 'tag-ontology';
 import { createFile, findDictionary, readText, requireInside, requireTarget, shownPath, writeDictionary, type VaultSettings } from 'tag-ontology/vault';
+import { requireSettings } from './project.ts';
 import { errorMessage, isErrno } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
@@ -184,6 +185,11 @@ export function createDictionary(root: string, file: string): void {
  * Never throws for an unwritable file, or one that a link leads out of `root`: that comes back as an `invalid` result.
  */
 export function saveChanges(root: string, file: string, changes: readonly Change[], base: RawDictionary): SaveResult {
+  try {
+    requireSettings(root);
+  } catch (error) {
+    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${errorMessage(error)}` };
+  }
   let text: string;
   try {
     text = readText(file);

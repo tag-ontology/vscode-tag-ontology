@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { draftOf } from 'tag-ontology';
 import { OVERLAY_FILES, leadsOutMessage, planOverlayRename } from 'tag-ontology/vault';
+import { saveChanges } from '../src/host/dictionary.ts';
+import { ensureDictionary } from '../src/host/setup.ts';
 import { collectDocuments, planTagRewrite, saveRename, type DocumentInfo } from '../src/host/documents.ts';
 
 /** Works the change out and writes it. */
@@ -345,4 +347,27 @@ test('a rename that fails while it writes leaves the dictionary, the notes and .
     assert.deepEqual(rename().updated, ['a.md', 'b.md']);
     assert.ok(read().every(content => content.includes('new')));
   });
+});
+
+test('nothing is written while the settings can not be read, since they say what to leave out', () => {
+  const base = { rag: { description: 'R', broader: [] } }, draft = { ...draftOf(base, 'rag'), name: 'new' };
+  const notUtf8 = (kind: string) => Buffer.from(`{"kind": "${kind}", "x": "\xb0\xa1"}`, 'latin1');
+  for (const [file, content] of [
+    ['.tow/config.json', '{"kind": "project",'], ['.tow/config.json', notUtf8('project')], ['.tow/config.json', '{"kind": "project", "docs": "x"}'],
+    ['tow/config.json', '{"kind": "vault",'], ['tow/config.json', notUtf8('vault')], ['tow/config.json', '{"kind": "vault", "unknown": 1}'],
+  ] as const) {
+    withTempWorkspace(({ root, note, json }) => {
+      note('private/a.md', '---\ntags: [rag]\n---\nx\n');
+      json('.tow/tag-dictionary.json', base);
+      json('tow/tags.json', {});
+      writeFileSync(join(root, file), content);
+      const dictionary = join(root, '.tow/tag-dictionary.json'), before = readFileSync(dictionary, 'utf8');
+      assert.throws(() => planTagRewrite(root, 'rag', 'new', ['private/a.md']), /^Error: Nothing was changed: .*config/);
+      const saved = saveChanges(root, dictionary, [{ kind: 'edit', tag: 'rag', draft }], base);
+      assert.match(!saved.ok && saved.reason === 'invalid' ? saved.message : 'saved', /^Nothing was changed: .*config/);
+      assert.equal(readFileSync(dictionary, 'utf8'), before);
+      assert.throws(() => ensureDictionary(root, root, null, join(root, 'other.json')), /config/);
+      assert.equal(existsSync(join(root, 'other.json')), false);
+    });
+  }
 });

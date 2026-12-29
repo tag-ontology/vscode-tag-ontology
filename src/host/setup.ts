@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync 
 import { dirname, join, relative, sep } from 'node:path';
 import { SettingsError, isInside, isSamePlace, readText, realPlace, requireInside, vaultLayout } from 'tag-ontology/vault';
 import { createDictionary } from './dictionary.ts';
-import { DEFAULT_EXCLUDE } from './project.ts';
+import { DEFAULT_EXCLUDE, requireSettings } from './project.ts';
 import { errorMessage, isErrno } from './vault.ts';
 
 const GITIGNORE_LOCAL =
@@ -199,6 +199,7 @@ export function ensureDictionary(root: string, home: string, vault: string | nul
   if (existsSync(file)) {
     return null;
   }
+  requireSettings(root);
   let made: 'project' | 'dictionary' = 'dictionary';
   if (!existsSync(join(root, '.tow', 'config.json'))) {
     try {
