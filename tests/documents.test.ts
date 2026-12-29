@@ -226,7 +226,7 @@ test('rewriteOverlayTags leaves unrelated and missing overlay files alone, and s
     const other = '{ "a.md": { "tags": ["llm"] } }', broken = '{ "a.md": { "tags": "rag" } }';
     writeText('.tow/documents.json', other);
     writeText('.tow/documents.local.json', broken);
-    assert.throws(() => rewriteOverlayTags(root, 'llm', 'x', ['a.md']), /\.tow\/documents\.local\.json: overlay entry a\.md must have/);
+    assert.throws(() => rewriteOverlayTags(root, 'llm', 'x', ['a.md']), /\.tow[\\/]documents\.local\.json: overlay entry a\.md must have/);
     assert.equal(readFileSync(join(root, '.tow/documents.json'), 'utf8'), other);
     assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), broken);
   });
