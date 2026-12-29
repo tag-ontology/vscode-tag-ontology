@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync, lstatSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ConfigError } from './project.ts';
 
 /** Recognized TOW vault layout variants. */
@@ -107,6 +107,44 @@ export function isRelativeTo(child: string, parent: string): boolean {
   }
   const prefix = normalizedParent.endsWith(sep) ? normalizedParent : `${normalizedParent}${sep}`;
   return normalizedChild.startsWith(prefix);
+}
+
+/** Whether `file` lies in `root` with every link on its way followed. */
+export function isInsideReal(root: string, file: string): boolean {
+  return isRelativeTo(resolvePath(file), resolvePath(root));
+}
+
+/** The first link on the way from `root` to `path`, or `path` itself: what the user has to replace. */
+function linkTo(root: string, path: string): string {
+  let at = root;
+  for (const part of relative(root, path).split(sep)) {
+    at = join(at, part);
+    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) break;
+  }
+  return relative(root, at);
+}
+
+/** Why `files`, which a link leads out of `root`, were left as they are. It says nothing about other files. */
+export function leadsOutMessage(root: string, files: readonly string[]): string {
+  const names = files.map(file => relative(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
+  const why = names.join() === links.join() ? ', which is a link that leads' : `, because ${links.join(', ')} is a link that leads`;
+  return `Left as it is: ${names.join(', ')}${why} out of the opened folder. Replace the link with a file or folder of its own.`;
+}
+
+/**
+ * Throw when `folder` lies outside `root`, or can't be reached, because of a link. A project from somewhere else can
+ * hold a link, such as `.tow/` itself, that leads a write to any file of the user.
+ */
+export function requireInside(root: string, folder: string): void {
+  if (!isInsideReal(root, folder)) throw new Error(`Nothing was written. ${leadsOutMessage(root, [folder])}`);
+  for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
+}
+
+/** Throw when `path` is a link to something that does not exist. */
+export function requireTarget(root: string, path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && !existsSync(path)) {
+    throw new Error(`Nothing was written: ${relative(root, path)} is a link to something that does not exist. Remove the link first.`);
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
