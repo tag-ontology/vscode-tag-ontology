@@ -195,7 +195,11 @@ test('createDictionary writes an empty dictionary and never overwrites', () => {
     symlinkSync(join(tmp, 'does-not-exist.json'), brokenLink);
     assert.throws(() => {
       createDictionary(root, brokenLink);
-    }, { code: 'EEXIST' });
+    }, /broken\.json is a link to something that does not exist/);
+    symlinkSync(join(tmp, 'no-folder'), join(root, 'gone'));
+    assert.throws(() => {
+      createDictionary(root, join(root, 'gone/tag-dictionary.json'));
+    }, /gone is a link to something that does not exist/);
   });
 });
 
@@ -395,7 +399,7 @@ test('nothing is written through a .tow/ that leads out of the folder', { skip: 
     mkdirSync(root);
     mkdirSync(outside);
     symlinkSync(outside, join(root, '.tow'));
-    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /leads out of the opened folder/);
+    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow: a link leads out of the opened folder/);
     assert.deepEqual(readdirSync(outside), []);
     const text = serialize({ a: { description: 'A', broader: [] } }), overlay = '{"a.md": {"tags": ["a"]}}';
     writeFileSync(join(outside, 'tag-dictionary.json'), text);

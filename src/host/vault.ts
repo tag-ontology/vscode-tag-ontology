@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, lstatSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ConfigError } from './project.ts';
 
@@ -109,13 +109,28 @@ export function isRelativeTo(child: string, parent: string): boolean {
   return normalizedChild.startsWith(prefix);
 }
 
+/** Whether `file` lies in `root` with every link on its way followed. */
+export function isInsideReal(root: string, file: string): boolean {
+  return isRelativeTo(resolvePath(file), resolvePath(root));
+}
+
+export function leadsOutMessage(paths: readonly string[]): string {
+  return `Nothing was written to ${paths.join(', ')}: a link leads out of the opened folder. Replace the link with a file or folder of its own.`;
+}
+
 /**
- * Throw unless `file` lies in `root` with every link on its way followed. A project from somewhere else can hold a link,
- * such as `.tow/` itself, that leads a write to any file of the user.
+ * Throw when `folder` lies outside `root`, or can't be reached, because of a link. A project from somewhere else can
+ * hold a link, such as `.tow/` itself, that leads a write to any file of the user.
  */
-export function requireInside(root: string, file: string): void {
-  if (!isRelativeTo(resolvePath(file), resolvePath(root))) {
-    throw new Error(`Nothing was written: ${relative(root, file)} leads out of the opened folder through a link. Replace the link with a file or folder of its own.`);
+export function requireInside(root: string, folder: string): void {
+  if (!isInsideReal(root, folder)) throw new Error(leadsOutMessage([relative(root, folder)]));
+  for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
+}
+
+/** Throw when `path` is a link to something that does not exist. */
+export function requireTarget(root: string, path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && !existsSync(path)) {
+    throw new Error(`Nothing was written: ${relative(root, path)} is a link to something that does not exist. Remove the link first.`);
   }
 }
 

@@ -14,7 +14,7 @@ import {
   type RawDictionary,
 } from 'tag-ontology';
 import { findDictionary, writeDictionary } from 'tag-ontology/vault';
-import { errorMessage, isErrno, readUtf8, requireInside, type VaultConfig } from './vault.ts';
+import { errorMessage, isErrno, readUtf8, requireInside, requireTarget, type VaultConfig } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
 export interface DictionaryLocation {
@@ -173,6 +173,7 @@ export function dictionaryLocation(root: string, vault: VaultConfig | null): Dic
 /** Create an empty tag dictionary at `file` inside `root`, creating parent directories and failing if it exists. */
 export function createDictionary(root: string, file: string): void {
   requireInside(root, dirname(file));
+  requireTarget(root, file);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, serialize({}), { encoding: 'utf8', flag: 'wx' });
 }
