@@ -17,7 +17,7 @@ interface TempEnv {
 }
 
 function withTempEnv(run: (ctx: TempEnv) => void): void {
-  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-vault-')));
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-vault-')));
   const home = join(tmp, 'home');
   mkdirSync(home, { recursive: true });
   try {

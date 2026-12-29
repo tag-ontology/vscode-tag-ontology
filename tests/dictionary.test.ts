@@ -45,7 +45,7 @@ interface TempDictEnv {
 }
 
 function withTempDictEnv(run: (ctx: TempDictEnv) => void): void {
-  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-dict-')));
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-dict-')));
   const root = join(tmp, 'workspace');
   mkdirSync(root, { recursive: true });
   const file = join(root, '.tow/tag-dictionary.json');
@@ -400,7 +400,7 @@ test('saveChanges reports a missing file', () => {
 });
 
 test('nothing is written through a .tow/ that leads out of the folder', () => {
-  const at = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside'), file = join(root, '.tow/tag-dictionary.json');
     mkdirSync(root);
@@ -422,7 +422,7 @@ test('nothing is written through a .tow/ that leads out of the folder', () => {
 });
 
 test('a link at the dictionary itself is replaced, not followed', () => {
-  const at = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside.json'), file = join(root, '.tow/tag-dictionary.json');
     const text = serialize({ a: { description: 'A', broader: [] } });
@@ -437,7 +437,7 @@ test('a link at the dictionary itself is replaced, not followed', () => {
 });
 
 test('a .tow/ link that stays in the folder works, by any spelling of the folder', () => {
-  const at = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     mkdirSync(join(at, 'real'));
     // A junction needs no special rights on Windows.

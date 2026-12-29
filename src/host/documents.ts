@@ -1,11 +1,11 @@
 import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Change, Issue, RawDictionary } from 'tag-ontology';
 import { OverlayError, overlayIssues, readDictionary, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
 import { rewriteNoteTag } from 'tag-ontology/view';
 import { saveChanges, type SaveResult } from './dictionary.ts';
 import { inDocs } from './project.ts';
-import { errorMessage, isInsideReal, readUtf8, requireInside } from './vault.ts';
+import { errorMessage, isInsideReal, readUtf8, requireInside, shown } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
 export interface DocumentInfo {
@@ -110,8 +110,8 @@ function writeAll(root: string, writes: readonly Write[]): void {
       } catch {
         return true;
       }
-    }).map(write => relative(root, write.file));
-    const failed = relative(root, begun[0]?.file ?? root);
+    }).map(write => shown(root, write.file));
+    const failed = shown(root, begun[0]?.file ?? root);
     throw new Error(stuck.length > 0
       ? `${failed} can't be written (${errorMessage(error)}), and these could not be put back: ${stuck.join(', ')}.`
       : `Nothing was changed: ${failed} can't be written (${errorMessage(error)}).`, { cause: error });
@@ -217,7 +217,8 @@ export function planTagRewrite(root: string, from: string, to: string, paths: re
         ...notes.map(({ file, before, after }) => ({
           file,
           save: () => { writeFileSync(file, after, 'utf8'); },
-          undo: () => { writeFileSync(file, before, 'utf8'); },
+          // Another program can hold the file, which then didn't change and can't be written back either.
+          undo: () => { if (readUtf8(file) !== before) writeFileSync(file, before, 'utf8'); },
         })),
         ...overlay.writes,
       ]);
@@ -240,7 +241,7 @@ export function saveRename(
     try {
       if (before !== null && readDictionary(file).hash === result.hash) writeFileSync(file, before);
     } catch {
-      message += ` The dictionary has the new name already and could not be put back: ${relative(root, file)}.`;
+      message += ` The dictionary has the new name already and could not be put back: ${shown(root, file)}.`;
     }
     return { result: { ok: false, reason: 'invalid', message }, updated: [] };
   }

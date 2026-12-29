@@ -1,5 +1,5 @@
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   Ontology,
   apply,
@@ -14,7 +14,7 @@ import {
   type RawDictionary,
 } from 'tag-ontology';
 import { findDictionary, writeDictionary } from 'tag-ontology/vault';
-import { errorMessage, isErrno, readUtf8, requireInside, requireTarget, type VaultConfig } from './vault.ts';
+import { errorMessage, isErrno, readUtf8, requireInside, requireTarget, shown, type VaultConfig } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
 export interface DictionaryLocation {
@@ -234,7 +234,7 @@ export function saveChanges(root: string, file: string, changes: readonly Change
     return { ok: true, hash: writeDictionary(file, latest, { eol }) };
   } catch (error) {
     // A write that fails (read-only folder, full disk) is answered like any refusal, so callers always have a reply to post.
-    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${relative(root, file)} can't be written (${errorMessage(error)}).` };
+    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${shown(root, file)} can't be written (${errorMessage(error)}).` };
   }
 }
 

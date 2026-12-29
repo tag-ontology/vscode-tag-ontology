@@ -32,7 +32,7 @@ interface TempSetupEnv {
 }
 
 function withTempSetupEnv(run: (ctx: TempSetupEnv) => void): void {
-  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-setup-')));
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-setup-')));
   const home = join(tmp, 'home');
   const root = join(tmp, 'project');
   mkdirSync(home, { recursive: true });

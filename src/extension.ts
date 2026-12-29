@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import * as vscode from 'vscode';
@@ -17,7 +17,7 @@ import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
-import { leadsOutMessage, realPath } from './host/vault.ts';
+import { leadsOutMessage } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -1040,7 +1040,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         // The open-document check covers the listed notes; this one stops other URIs, and symlinks pointing out of the vault, from reading files outside it.
         let real: string | null = null;
         try {
-          real = realPath(uri.with({ scheme: 'file' }).fsPath);
+          real = realpathSync(uri.with({ scheme: 'file' }).fsPath);
         } catch {
           // A missing or unreadable file is reported as a missing note below.
         }

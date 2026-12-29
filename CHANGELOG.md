@@ -10,7 +10,7 @@ Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code
 
 - **Links in `.tow/`:** When `.tow/` or a file in it was a link, renaming a tag, saving or creating the dictionary could write to a file outside the project. A linked file is now replaced by one in the project, also when it led to another file there. When `.tow/` itself (or a vault's `tow/`) leads out of the opened folder, neither it nor the notes are changed and a message says why; replace the link with a folder.
 - **A rename changes everything or nothing:** The notes and `.tow/` are checked before the dictionary is saved, and when a write fails, all of them are put back. A file in `.tow/` that is malformed, not UTF-8 or read-only stops the rename and is named. A note that can't be changed (not UTF-8, read-only, or behind a link) keeps its tags in `.tow/` too.
-- **Windows:** A folder counted as another one when its drive letter was written in the other case (`d:` and `D:`), so an opened vault could show up as its own connected vault. The extension is now tested on Windows too.
+- **Windows:** A folder counted as another one when it was written in another way, such as `d:` for `D:` or with a short name, so an opened vault could show up as its own connected vault. Messages write paths with `/`. The extension is now tested on Windows too.
 - **Links that lead nowhere:** Creating a dictionary where such a link was in the way did nothing, or showed an error of the system. The message now names the link.
 
 [Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.3...0.3.4)
