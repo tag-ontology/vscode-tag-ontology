@@ -14,6 +14,8 @@ test('asWebviewMessage validates rewrite-notes tag names and rejects empty or co
     { from: 'rag\nfoo', to: 'retrieval', paths: ['a.md'] },
     { from: 'rag', to: 'ret\rrieval', paths: ['a.md'] },
     { from: 'rag\0', to: 'retrieval', paths: ['a.md'] },
+    { from: 'rag\t', to: 'retrieval', paths: ['a.md'] },
+    { from: 'rag', to: 'ret\x1b[31m', paths: ['a.md'] },
   ]) {
     assert.equal(asWebviewMessage({ type: 'rewrite-notes', ...bad }), null);
   }

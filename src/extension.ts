@@ -63,6 +63,21 @@ function tryOntology(snapshot: Snapshot | undefined): Ontology | undefined {
   }
 }
 
+function stripHostPaths(text: string, root: string, vault: string | null): string {
+  let out = text;
+  const targets: Array<[string, string]> = [[root, '']];
+  if (vault) targets.push([vault, basename(vault)]);
+  for (const [base, replacement] of targets) {
+    for (const variant of new Set([base, base.replaceAll('\\', '/'), base.replaceAll('/', '\\')])) {
+      if (!variant) continue;
+      out = out.replaceAll(`${variant}/`, replacement ? `${replacement}/` : '');
+      out = out.replaceAll(`${variant}\\`, replacement ? `${replacement}\\` : '');
+      out = out.replaceAll(variant, replacement || '.');
+    }
+  }
+  return out;
+}
+
 /** Strip host filesystem paths before sending a snapshot to either webview. */
 function webviewSnapshot(snapshot: Snapshot): Snapshot {
   const rootKey = createHash('sha256').update(snapshot.root).digest('hex').slice(0, 12);
@@ -77,7 +92,7 @@ function webviewSnapshot(snapshot: Snapshot): Snapshot {
     hash: snapshot.hash,
     documents: snapshot.documents,
     issues: snapshot.issues,
-    errors: snapshot.errors,
+    errors: snapshot.errors.map(line => stripHostPaths(line, snapshot.root, snapshot.vault)),
     configured: snapshot.configured,
     vault: snapshot.vault ? basename(snapshot.vault) : null,
   };

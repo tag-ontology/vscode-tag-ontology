@@ -626,7 +626,7 @@ export class GraphView {
     if (this.graph3d || this.loadingGraph3D) return;
     this.loadingGraph3D = import('@tag-ontology/ui/graph3d')
       .then(({ ForceGraph3DCanvas: Graph3DCtor }) => {
-        if (this.destroyed || this.graph3d || !this.settings?.enable3d) return;
+        if (this.destroyed || this.graph3d || !this.settings?.enable3d || this.state?.layout !== '3d') return;
         this.graph3d = new Graph3DCtor(this.container, {
           onClickTag: (tag, double) => {
             this.selectedTag = tag;
@@ -653,13 +653,11 @@ export class GraphView {
           },
         });
         this.container.insertBefore(this.graph3d.el, this.overlay);
-        if (this.state?.layout === '3d') {
-          this.rebuild();
-          if (this.pendingCenterTag !== undefined) {
-            const tag = this.pendingCenterTag;
-            this.pendingCenterTag = undefined;
-            this.graph3d.focusOn(tag);
-          }
+        this.rebuild();
+        if (this.pendingCenterTag !== undefined) {
+          const tag = this.pendingCenterTag;
+          this.pendingCenterTag = undefined;
+          this.graph3d.focusOn(tag);
         }
       })
       .catch((error: unknown) => {

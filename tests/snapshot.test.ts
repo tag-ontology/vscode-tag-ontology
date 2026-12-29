@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
@@ -369,7 +369,14 @@ test('vaultNoteFile enforces vault boundary, regular file check, scope, and fail
 
     const loaded = readSnapshot(vault, 'vault', {}, home);
     assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/note.md'), loaded), join(vault, '01_Projects/note.md'));
-    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/한글.md'.normalize('NFD')), loaded)?.normalize('NFC'), join(vault, '01_Projects/한글.md'));
+    const nfcPath = join(vault, '01_Projects/한글.md');
+    const nfdPath = join(vault, '01_Projects/한글.md'.normalize('NFD'));
+    assert.equal(vaultNoteFile(vault, nfcPath, loaded), nfcPath);
+    if (existsSync(nfdPath)) {
+      assert.equal(vaultNoteFile(vault, nfdPath, loaded)?.normalize('NFC'), nfcPath);
+    } else {
+      assert.equal(vaultNoteFile(vault, nfdPath, loaded), null);
+    }
     assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/escape.md'), loaded), null);
     assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/folder.md'), loaded), null);
     assert.equal(vaultNoteFile(vault, join(vault, 'tow/tags.md'), loaded), null);

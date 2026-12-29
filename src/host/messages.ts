@@ -35,8 +35,8 @@ function isNoteRewrite(value: unknown): value is { from: string; to: string; pat
     typeof value.to === 'string' &&
     value.from.trim().length > 0 &&
     value.to.trim().length > 0 &&
-    !/[\r\n\0]/.test(value.from) &&
-    !/[\r\n\0]/.test(value.to) &&
+    !/\p{Cc}/u.test(value.from) &&
+    !/\p{Cc}/u.test(value.to) &&
     Array.isArray(value.paths) &&
     value.paths.every(path => typeof path === 'string')
   );
