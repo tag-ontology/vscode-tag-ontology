@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
 import { findVault, readProjectSettings, readVaultSettings } from 'tag-ontology/vault';
 
 /** Default folder/glob exclusions applied when a workspace has no `.tow/config.json`. */
@@ -23,5 +25,6 @@ export function readProjectScope(root: string): ProjectScope {
 export function requireSettings(root: string): void {
   const vault = findVault({ cwd: root, home: root, env: {}, root });
   if (vault && vault.layout !== 'plain') readVaultSettings(vault.root, vault.layout);
-  else readProjectScope(root);
+  // A file named .tow holds no settings.
+  else if (statSync(join(root, '.tow'), { throwIfNoEntry: false })?.isDirectory()) readProjectScope(root);
 }

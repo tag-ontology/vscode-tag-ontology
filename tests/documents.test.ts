@@ -8,6 +8,7 @@ import { draftOf } from 'tag-ontology';
 import { OVERLAY_FILES, leadsOutMessage, planOverlayRename } from 'tag-ontology/vault';
 import { saveChanges } from '../src/host/dictionary.ts';
 import { ensureDictionary } from '../src/host/setup.ts';
+import { readSnapshot } from '../src/host/snapshot.ts';
 import { collectDocuments, planTagRewrite, saveRename, type DocumentInfo } from '../src/host/documents.ts';
 
 /** Works the change out and writes it. */
@@ -368,6 +369,19 @@ test('nothing is written while the settings can not be read, since they say what
       assert.equal(readFileSync(dictionary, 'utf8'), before);
       assert.throws(() => ensureDictionary(root, root, null, join(root, 'other.json')), /config/);
       assert.equal(existsSync(join(root, 'other.json')), false);
+    });
+  }
+});
+
+test('a file named tow or .tow, in the folder or above it, is no reason to stop', () => {
+  for (const name of ['tow', '.tow', '../tow']) {
+    withTempWorkspace(({ root: above, note }) => {
+      const root = join(above, 'project');
+      note('project/a.md', '---\ntags: [rag]\n---\nx\n');
+      writeFileSync(join(root, name), '#!/bin/sh\n');
+      const snapshot = readSnapshot(root, 'project', {}, above);
+      assert.deepEqual(snapshot.documents.map(({ path }) => path), ['a.md'], name);
+      assert.deepEqual(planTagRewrite(root, 'rag', 'new', ['a.md']).save(), ['a.md']);
     });
   }
 });
