@@ -167,7 +167,7 @@ export function drawForm(panel: HTMLElement, ctx: FormContext): void {
   const save = button(t(tag === undefined ? 'common.add' : 'common.save'), () => { ctx.save(); }, 'mod-cta');
   function sync() {
     const state = formStatus(mode, notes, settings.kebabNames, ctx.saving);
-    if (updateRow) updateRow.hidden = !(tag !== undefined && draft.name.toLowerCase() !== tag.toLowerCase() && notes > 0) || state.isError;
+    if (updateRow) updateRow.hidden = !(tag !== undefined && draft.name.normalize('NFC').toLowerCase() !== tag.normalize('NFC').toLowerCase() && notes > 0) || state.isError;
     note.className = state.isError ? 'tag-ontology-error' : 'tag-ontology-hint';
     note.textContent = state.message;
     status.textContent = tPlural('sidebar.unsavedChanges', state.changes);

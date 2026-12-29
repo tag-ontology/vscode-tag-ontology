@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { choosePalette, deletePalette, editPalette, resizePalette, savePalette } from 'tag-ontology/view';
-import { paletteUpdates } from '../src/host/palettes.ts';
-import { readSettings } from '../src/host/settings.ts';
+import { paletteUpdates, readSettings } from '../src/host/settings.ts';
 
 const settings = readSettings(key => ({ 'colors.palette': 'default', 'colors.savedPalettes': [{ name: 'Mine', colors: ['#123456'] }] } as Record<string, unknown>)[key]);
 

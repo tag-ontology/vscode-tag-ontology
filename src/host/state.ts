@@ -6,9 +6,9 @@ import {
   NODE_SIZE,
   TEXT_FADE,
 } from 'tag-ontology/view';
+import { isRecord } from './vault.ts';
 
 export type GraphMode = 'force' | 'mindmap' | 'tree' | 'tree-horizontal' | '3d' | 'explorer';
-export type Layout2D = GraphMode;
 
 export interface GraphFilters2D {
   search: string;
@@ -71,9 +71,6 @@ export const DEFAULT_GRAPH_STATE: GraphState = {
     dragTension: DEFAULT_VIEW_SETTINGS.dragTension3d,
   },
 };
-
-const isRecord = (raw: unknown): raw is Record<string, unknown> =>
-  raw !== null && typeof raw === 'object' && !Array.isArray(raw);
 
 const numberIn = (value: unknown, { min, max }: { min: number; max: number }, fallback: number): number =>
   typeof value === 'number' && value >= min && value <= max ? value : fallback;

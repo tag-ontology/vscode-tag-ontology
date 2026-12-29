@@ -3,7 +3,7 @@ import type { SupportedLocale, ViewSettings } from 'tag-ontology/view';
 import type { SaveResult } from './host/dictionary.ts';
 import type { DocumentInfo } from './host/documents.ts';
 import type { Snapshot, Source } from './host/snapshot.ts';
-import type { GraphDisplay2D, GraphFilters2D, GraphForces2D, GraphMode, GraphState, GraphStatePatch, Layout2D } from './host/state.ts';
+import type { GraphDisplay2D, GraphFilters2D, GraphForces2D, GraphMode, GraphState, GraphStatePatch } from './host/state.ts';
 
 export interface DatedNote {
   path: string;
@@ -82,7 +82,6 @@ export type {
   GraphMode,
   GraphState,
   GraphStatePatch,
-  Layout2D,
   SaveResult,
   Snapshot,
   Source,

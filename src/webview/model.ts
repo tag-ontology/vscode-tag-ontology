@@ -1,7 +1,21 @@
-import { Ontology, excluded, isShapeIssue, usage, type Draft, type Issue, type RawDictionary, type Suggestion } from 'tag-ontology';
-import { groupNonCanonical, groupRedundant, hierarchyColor, type NonCanonicalGroup, type RedundantGroup, type ViewSettings } from 'tag-ontology/view';
+import { Ontology, isShapeIssue, usage, type Issue } from 'tag-ontology';
+import {
+  groupNonCanonical,
+  groupRedundant,
+  hierarchyColor,
+  letterGroups,
+  nameSuggestions,
+  pickerSuggestions,
+  searchSuggestions,
+  type ListKey,
+  type NonCanonicalGroup,
+  type RedundantGroup,
+  type ViewSettings,
+} from 'tag-ontology/view';
 import type { GraphMode, Snapshot, Source } from '../messages.ts';
 import { current, type History } from './history.ts';
+
+export { letterGroups, nameSuggestions, pickerSuggestions, searchSuggestions, type ListKey };
 
 export interface Loaded { key: string; missing: boolean; model?: Ontology; error?: string }
 
@@ -24,39 +38,6 @@ export function tagColor(settings: ViewSettings, model: Ontology | undefined, ta
     if (color) return color;
   }
   return settings.tagColor || 'var(--color-accent)';
-}
-
-export function searchSuggestions(model: Ontology, query: string, limit?: number): Suggestion[] {
-  return model.suggest(query, limit).map(s => s.alias === undefined ? { ...s, notes: model.counts(s.tag).direct } : s);
-}
-
-/** Tags used in notes but not in the dictionary: the most used first. */
-export function nameSuggestions(model: Ontology, query: string): Suggestion[] {
-  const q = query.trim().toLowerCase();
-  return [...model.unregistered].filter(([tag]) => tag.toLowerCase().includes(q))
-    .sort(([a, left], [b, right]) => right.length - left.length || a.localeCompare(b)).slice(0, 10)
-    .map(([tag, notes]) => ({ tag, notes: notes.length }));
-}
-
-export type ListKey = 'parents' | 'children' | 'related';
-
-/** The model can already hold tags added to the file after the form opened; the draft only knows `base`. */
-export function pickerSuggestions(model: Ontology, base: RawDictionary, editing: string | undefined, draft: Draft, kind: ListKey, query: string): Suggestion[] {
-  const skip = excluded(base, editing, draft, kind);
-  return model.suggest(query, 50).filter(s => Object.hasOwn(base, s.tag) && !skip.has(s.tag)).slice(0, 10);
-}
-
-/** Digits share one group; anything else that is not a-z (another script) goes under its own first letter. */
-export function letterGroups(tags: readonly string[]): [string, string[]][] {
-  const groups = new Map<string, string[]>();
-  for (const tag of [...tags].sort((a, b) => a.localeCompare(b))) {
-    // An empty name loads with only a warning, so there may be no first character.
-    const first = Array.from(tag)[0] ?? '', letter = /\d/.test(first) ? '0–9' : first.toUpperCase();
-    let group = groups.get(letter);
-    if (!group) groups.set(letter, group = []);
-    group.push(tag);
-  }
-  return [...groups];
 }
 
 export interface CheckSections {

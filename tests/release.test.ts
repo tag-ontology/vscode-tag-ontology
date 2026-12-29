@@ -11,17 +11,18 @@ function withReleaseFixture(
   {
     version = '0.1.0',
     core = '0.4.0',
+    ui = '0.2.0',
     changelog = '# Changelog\n\n## Unreleased\n\n## 0.1.0\n\n- Initial release.\n',
-  }: { version?: string; core?: string | null; changelog?: string },
+  }: { version?: string; core?: string | null; ui?: string | null; changelog?: string },
   fn: (dir: string) => void,
 ): void {
   const dir = mkdtempSync(join(tmpdir(), 'release-check-'));
   try {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, 'package.json'),
-      JSON.stringify({ name: 'tag-ontology', version, dependencies: core === null ? {} : { 'tag-ontology': core } }),
-    );
+    const dependencies: Record<string, string> = {};
+    if (core !== null) dependencies['tag-ontology'] = core;
+    if (ui !== null) dependencies['@tag-ontology/ui'] = ui;
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'tag-ontology', version, dependencies }));
     writeFileSync(join(dir, 'CHANGELOG.md'), changelog);
     fn(dir);
   } finally {
@@ -56,6 +57,14 @@ test('check-release rejects mismatched package.json version', () => {
 test('check-release rejects non-stable or range tag-ontology dependency versions', () => {
   for (const badCore of ['0.4.0-next.1', '^0.4.0', '~0.4.0', 'file:../tag-ontology', null]) {
     withReleaseFixture({ core: badCore }, dir => {
+      assert.throws(() => runCheck(dir, '0.1.0'));
+    });
+  }
+});
+
+test('check-release rejects non-stable or range @tag-ontology/ui dependency versions', () => {
+  for (const badUi of ['0.2.0-next.1', '^0.2.0', '~0.2.0', 'file:../tag-ontology/packages/ui', null]) {
+    withReleaseFixture({ ui: badUi }, dir => {
       assert.throws(() => runCheck(dir, '0.1.0'));
     });
   }

@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-30
+
+Hardens workspace trust, virtual vault note access, webview isolation, and Unicode NFC matching while improving graph performance, light theme rendering, and 2D context menus. Built on `tag-ontology` `0.10.0` and `@tag-ontology/ui` `0.2.0`. Requires VS Code `1.90.0+`.
+
+### Added
+
+- **2D graph node context menu:** Right-clicking a tag node in 2D layouts now offers Expand/Collapse (when it has children) and Center; right-clicking a note opens the document.
+- **Workspace Trust declaration:** Declares `untrustedWorkspaces` as unsupported so VS Code waits for trust before scanning workspace notes, running Git checks, or writing `.tow/` metadata.
+
+### Changed & Performance
+
+- **Light theme & modern CSS colors:** Removed the legacy dark-only theme reader so `@tag-ontology/ui` resolves VS Code light themes (`vscode-light`) and modern CSS colors (`color-mix`, `oklch`, `light-dark`).
+- **Faster scanning, watching, and rendering:** Uses indexed link resolution (`createLinkResolver`) once per scan, scopes the file watcher to configured `docs`/`exclude` rules, suppresses redundant reloads after the extension's own writes, memoizes Home and Dictionary check views, lazily initializes the 2D graph canvas, disposes WebGL resources when leaving 3D mode, and stops duplicating third-party license banners across lazy graph chunks.
+- **Dynamic multi-root workspace handling:** Tracks workspace folder changes dynamically, updating the "first folder only" status bar item and rebinding the file watcher automatically.
+- **Inherited core & UI improvements:**
+  - `tag-ontology` `0.10.0`: faster inverted search indexing and descendant weight caching, stricter symlink/path boundary checks on overlay renames, and Unicode NFC/NFD parity across layers, palettes, and settings.
+  - `@tag-ontology/ui` `0.2.0`: lazy 3D thick-link cylinders, in-place dashed line updates, batched Explorer redraws, capped hidden 3D label caching, and per-slider debounce timers.
+
+### Fixed
+
+- **Vault note & path hardening:** `tag-ontology-vault:` documents now enforce vault boundaries, regular-file checks, and configured vault scope (failing closed on unreadable settings); opening notes re-verifies path containment; `setUpProject` rejects symlinked `tow/tags.md` manuals escaping the vault.
+- **Webview isolation & message validation:** Tightened CSP (`base-uri 'none'; form-action 'none';`), minimized absolute filesystem paths sent to webviews, validated tag-rewrite messages against empty/control characters, and guarded Explorer group records against prototype-pollution keys.
+- **Unicode NFC/NFD parity:** Concept imports, alias collision checks, rename-note prompts, sidebar history, and Explorer group filters now match NFC and NFD forms consistently.
+- **Missing icons, lazy loaders & save ordering:** Added the 5 missing Lucide icons used by `@tag-ontology/ui`, caught chunk-load errors and re-checked feature flags in lazy graph loaders, queued/cleared Mind Map center requests across mode switches, recovered file watching if initial load failed, and awaited reloads before confirming saves to avoid flashing stale state.
+- **Symlinked overlay files:** Updating tags through a symlinked `.tow/documents.json` leading outside the project now fails with `LinkError` and leaves both the symlink and target untouched.
+
+[Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.5...0.4.0)
+
 ## 0.3.5 — 2026-12-29
 
 Built on `tag-ontology` `0.9.1` and `@tag-ontology/ui` `0.1.8`. Requires VS Code `1.90.0+`.

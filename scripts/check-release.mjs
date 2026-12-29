@@ -40,6 +40,11 @@ if (typeof coreVersion !== 'string' || !STABLE_SEMVER.test(coreVersion)) {
   fail(`dependencies["tag-ontology"] must be an exact X.Y.Z release (got "${String(coreVersion)}").`);
 }
 
+const uiVersion = pkg.dependencies?.['@tag-ontology/ui'];
+if (typeof uiVersion !== 'string' || !STABLE_SEMVER.test(uiVersion)) {
+  fail(`dependencies["@tag-ontology/ui"] must be an exact X.Y.Z release (got "${String(uiVersion)}").`);
+}
+
 const changelog = readFileSync(join(dir, 'CHANGELOG.md'), 'utf8');
 const escapedTag = tag.replaceAll('.', '\\.');
 const headingPattern = new RegExp(`^## ${escapedTag}(?:\\s|$)`, 'm');
@@ -47,4 +52,4 @@ if (!headingPattern.test(changelog)) {
   fail(`CHANGELOG.md is missing a "## ${tag}" heading.`);
 }
 
-console.log(`Release check passed for ${tag} (tag-ontology ${coreVersion}).`);
+console.log(`Release check passed for ${tag} (tag-ontology ${coreVersion}, @tag-ontology/ui ${uiVersion}).`);

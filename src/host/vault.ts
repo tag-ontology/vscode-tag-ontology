@@ -2,6 +2,11 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { PARA, plainName, type VaultSettings } from 'tag-ontology/vault';
 
+/** @internal Return whether `value` is a non-null, non-array plain object record. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /** @internal Format an unknown thrown value into a concise message. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
