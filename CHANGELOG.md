@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## 0.3.4 — 2026-12-29
+
+Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code `1.90.0+`.
+
 ### Fixed
 
 - **Links in `.tow/`:** Renaming a tag wrote through a link at `.tow/documents.json` or `.tow/documents.local.json`, also to a file outside the project. The link is now replaced by a file in the project.
+
+[Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.3...0.3.4)
 
 ## 0.3.3 — 2026-12-29
 
