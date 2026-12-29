@@ -79,13 +79,13 @@ export function readUtf8(path: string): string {
 }
 
 /** @internal Resolve symlinks along the longest existing prefix, matching Python `Path.resolve()`. */
-export function resolvePath(path: string): string {
+export function resolvePath(path: string, realPath: (path: string) => string = realpathSync): string {
   const abs = resolve(path);
   const tail: string[] = [];
   let current = abs;
   for (;;) {
     try {
-      const real = realpathSync(current);
+      const real = realPath(current);
       return tail.length > 0 ? join(real, ...tail.reverse()) : real;
     } catch {
       const parent = dirname(current);
@@ -100,18 +100,38 @@ export function resolvePath(path: string): string {
 
 /** @internal Return whether `child` is `parent` or inside `parent`, matching Python `is_relative_to`. */
 export function isRelativeTo(child: string, parent: string): boolean {
-  const normalizedParent = resolve(parent);
-  const normalizedChild = resolve(child);
-  if (normalizedChild === normalizedParent) {
-    return true;
-  }
-  const prefix = normalizedParent.endsWith(sep) ? normalizedParent : `${normalizedParent}${sep}`;
-  return normalizedChild.startsWith(prefix);
+  // `relative` ignores case on Windows, where VS Code writes d: and links lead to D:.
+  const from = relative(parent, child);
+  return from === '' || !(from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from));
+}
+
+/**
+ * One name for a place, only to compare it with another: on Windows a folder also has a short name (RUNNER~1). Files are
+ * never opened by it, because it turns a network drive (`Z:`) into the server's path, which VS Code may refuse.
+ */
+function comparable(path: string): string {
+  return resolvePath(path, item => {
+    try {
+      return realpathSync.native(item);
+    } catch {
+      return realpathSync(item);
+    }
+  });
 }
 
 /** Whether `file` lies in `root` with every link on its way followed. */
 export function isInsideReal(root: string, file: string): boolean {
-  return isRelativeTo(resolvePath(file), resolvePath(root));
+  return isRelativeTo(comparable(file), comparable(root));
+}
+
+/** Whether two paths lead to the same folder. */
+export function isSameFolder(a: string, b: string): boolean {
+  return relative(comparable(a), comparable(b)) === '';
+}
+
+/** `path` as the messages show it, with / on Windows too, as TOW writes it. */
+export function shown(root: string, path: string): string {
+  return relative(root, path).split(sep).join('/');
 }
 
 /** The first link on the way from `root` to `path`, or `path` itself: what the user has to replace. */
@@ -121,12 +141,12 @@ function linkTo(root: string, path: string): string {
     at = join(at, part);
     if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) break;
   }
-  return relative(root, at);
+  return shown(root, at);
 }
 
 /** Why `files`, which a link leads out of `root`, were left as they are. It says nothing about other files. */
 export function leadsOutMessage(root: string, files: readonly string[]): string {
-  const names = files.map(file => relative(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
+  const names = files.map(file => shown(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
   const why = names.join() === links.join() ? ', which is a link that leads' : `, because ${links.join(', ')} is a link that leads`;
   return `Left as it is: ${names.join(', ')}${why} out of the opened folder. Replace the link with a file or folder of its own.`;
 }
@@ -143,7 +163,7 @@ export function requireInside(root: string, folder: string): void {
 /** Throw when `path` is a link to something that does not exist. */
 export function requireTarget(root: string, path: string): void {
   if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && !existsSync(path)) {
-    throw new Error(`Nothing was written: ${relative(root, path)} is a link to something that does not exist. Remove the link first.`);
+    throw new Error(`Nothing was written: ${shown(root, path)} is a link to something that does not exist. Remove the link first.`);
   }
 }
 
@@ -322,8 +342,8 @@ function upward(start: string, home: string): string[] {
   const ancestors: string[] = [];
   let current = resolvePath(start);
   const homeRoot = resolvePath(home);
-  const underHome = isRelativeTo(current, homeRoot);
-  while (!(underHome && current === homeRoot)) {
+  const underHome = isInsideReal(homeRoot, current);
+  while (!(underHome && isSameFolder(current, homeRoot))) {
     ancestors.push(current);
     const parent = dirname(current);
     if (parent === current) {

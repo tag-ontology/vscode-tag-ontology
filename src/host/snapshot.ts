@@ -6,7 +6,7 @@ import { readDictionary } from 'tag-ontology/vault';
 import { dictionaryLocation, type DictionaryLocation } from './dictionary.ts';
 import { collectDocuments, type DocumentInfo } from './documents.ts';
 import { ConfigError, DEFAULT_EXCLUDE, readProjectScope } from './project.ts';
-import { findVault, readVaultConfig, vaultExcludes, vaultLayout, type VaultConfig } from './vault.ts';
+import { findVault, isSameFolder, readVaultConfig, vaultExcludes, vaultLayout, type VaultConfig } from './vault.ts';
 
 /** Whether a snapshot represents the opened project folder or its connected vault. */
 export type Source = 'project' | 'vault';
@@ -118,7 +118,7 @@ function resolveConnectedVault(
   }
   try {
     const found = findVault(root, env, home);
-    return found && found.root !== root ? found.root : null;
+    return found && !isSameFolder(found.root, root) ? found.root : null;
   } catch (error) {
     if (!(error instanceof ConfigError)) {
       throw error;

@@ -232,7 +232,7 @@ test('rewriteOverlayTags leaves unrelated and missing overlay files alone, and s
   });
 });
 
-test('rewriteOverlayTags does not write through a link that leads out of the project', { skip: process.platform === 'win32' }, () => {
+test('rewriteOverlayTags does not write through a link that leads out of the project', () => {
   withTempWorkspace(({ root, mkdir }) => {
     const outside = `${root}-outside.json`, text = '{"a.md": {"tags": ["rag"]}}';
     writeFileSync(outside, text);
@@ -248,7 +248,7 @@ test('rewriteOverlayTags does not write through a link that leads out of the pro
   });
 });
 
-test('planTagRewrite changes the text and the .tow/ tags of a document together, or neither', { skip: process.platform === 'win32' }, () => {
+test('planTagRewrite changes the text and the .tow/ tags of a document together, or neither', () => {
   withTempWorkspace(({ root, note, json }) => {
     const text = '---\ntags: [rag]\n---\nx\n', latin1 = Buffer.from(`${text}caf\xe9\n`, 'latin1');
     const read = (path: string) => readFileSync(join(root, path), 'utf8'), tagsIn = (path: string) => (JSON.parse(read('.tow/documents.json')) as Record<string, { tags: string[] }>)[path]?.tags;

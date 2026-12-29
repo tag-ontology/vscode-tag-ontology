@@ -30,11 +30,13 @@ try {
     launchArgs: [
       join(root, 'tests/fixtures/smoke-project'),
       '--disable-extensions',
+      // A short path: VS Code keeps a socket there, whose name has a limit of 103 characters.
+      `--user-data-dir=${join(tempHome, 'data')}`,
       // On macOS, the temporary HOME has no keychain; pass Chromium's mock-keychain switch without leaking platform flags to Linux CI.
       ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
     ],
-    extensionTestsEnv: { HOME: tempHome, TOW_VAULT: join(root, 'tests/fixtures/smoke-vault') },
+    extensionTestsEnv: { HOME: tempHome, USERPROFILE: tempHome, TOW_VAULT: join(root, 'tests/fixtures/smoke-vault') },
   });
 } finally {
-  rmSync(tempHome, { recursive: true, force: true });
+  rmSync(tempHome, { recursive: true, force: true, maxRetries: 5 });
 }

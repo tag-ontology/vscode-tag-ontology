@@ -360,7 +360,7 @@ test('saveChanges answers a failed write instead of throwing', () => {
     const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'invalid');
-    assert.match(result.message, /ENAMETOOLONG/);
+    assert.match(result.message, /^Nothing was changed: a+\.json can't be written/);
     assert.equal(readFileSync(file, 'utf8'), before);
   });
 });
@@ -399,7 +399,7 @@ test('saveChanges reports a missing file', () => {
   });
 });
 
-test('nothing is written through a .tow/ that leads out of the folder', { skip: process.platform === 'win32' }, () => {
+test('nothing is written through a .tow/ that leads out of the folder', () => {
   const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside'), file = join(root, '.tow/tag-dictionary.json');
@@ -421,7 +421,7 @@ test('nothing is written through a .tow/ that leads out of the folder', { skip: 
   }
 });
 
-test('a link at the dictionary itself is replaced, not followed', { skip: process.platform === 'win32' }, () => {
+test('a link at the dictionary itself is replaced, not followed', () => {
   const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside.json'), file = join(root, '.tow/tag-dictionary.json');
@@ -431,6 +431,22 @@ test('a link at the dictionary itself is replaced, not followed', { skip: proces
     symlinkSync(outside, file);
     assert.equal(saveChanges(root, file, [add('b', ['a'])], JSON.parse(text) as RawDictionary).ok, true);
     assert.equal(readFileSync(outside, 'utf8'), text);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});
+
+test('a .tow/ link that stays in the folder works, by any spelling of the folder', () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  try {
+    mkdirSync(join(at, 'real'));
+    // A junction needs no special rights on Windows.
+    symlinkSync(join(at, 'real'), join(at, '.tow'), 'junction');
+    const text = serialize({ a: { description: 'A', broader: [] } });
+    writeFileSync(join(at, 'real/tag-dictionary.json'), text);
+    const root = process.platform === 'win32' ? at.replace(/^./, drive => drive === drive.toLowerCase() ? drive.toUpperCase() : drive.toLowerCase()) : at;
+    assert.equal(saveChanges(root, join(root, '.tow/tag-dictionary.json'), [add('b', ['a'])], JSON.parse(text) as RawDictionary).ok, true);
+    assert.match(readFileSync(join(at, 'real/tag-dictionary.json'), 'utf8'), /"b"/);
   } finally {
     rmSync(at, { recursive: true, force: true });
   }
