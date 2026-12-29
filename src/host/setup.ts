@@ -103,12 +103,12 @@ function readVaultManual(vault: string | null): string | null {
  */
 export function setUpProject(root: string, home: string, vault: string | null): string[] {
   const projectRoot = realPlace(root);
+  if (isSamePlace(projectRoot, home)) {
+    throw new SettingsError('project root must not be the home directory');
+  }
   const vaultHere = findVault({ cwd: projectRoot, home: projectRoot, env: {}, root: projectRoot });
   if (vaultHere && vaultHere.layout !== 'plain') {
     throw new SettingsError(`project root is a vault; refusing project init: ${projectRoot}`);
-  }
-  if (isSamePlace(projectRoot, home)) {
-    throw new SettingsError('project root must not be the home directory');
   }
   requireInside(projectRoot, join(projectRoot, '.tow'));
 
