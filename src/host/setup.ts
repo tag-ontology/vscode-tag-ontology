@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync 
 import { dirname, join, relative, sep } from 'node:path';
 import { createDictionary } from './dictionary.ts';
 import { ConfigError, DEFAULT_EXCLUDE } from './project.ts';
-import { errorMessage, isErrno, isRelativeTo, readUtf8, resolvePath, vaultLayout } from './vault.ts';
+import { errorMessage, isErrno, isInsideReal, isSameFolder, readUtf8, requireInside, resolvePath, vaultLayout } from './vault.ts';
 
 const GITIGNORE_LOCAL =
   '# Created by TOW: keeps .tow/ out of Git (local mode).\n' +
@@ -105,9 +105,10 @@ export function setUpProject(root: string, home: string, vault: string | null): 
   if (vaultLayout(projectRoot) !== 'plain') {
     throw new ConfigError(`project root is a vault; refusing project init: ${projectRoot}`);
   }
-  if (projectRoot === resolvePath(home)) {
+  if (isSameFolder(projectRoot, home)) {
     throw new ConfigError('project root must not be the home directory');
   }
+  requireInside(projectRoot, join(projectRoot, '.tow'));
 
   const configText = `${JSON.stringify({ kind: 'project', exclude: [...DEFAULT_EXCLUDE] }, null, 2)}\n`;
   const manualText = readVaultManual(vault);
@@ -126,7 +127,7 @@ export function setUpProject(root: string, home: string, vault: string | null): 
     if (pathExistsOrSymlink(path)) {
       throw new ConfigError(`project init target already exists: ${relativePosix(projectRoot, path)}`);
     }
-    if (!isRelativeTo(resolvePath(path), projectRoot)) {
+    if (!isInsideReal(projectRoot, path)) {
       throw new ConfigError(`project init path must stay inside the project: ${path}`);
     }
   }
@@ -209,7 +210,7 @@ export function ensureDictionary(root: string, home: string, vault: string | nul
     }
   }
   try {
-    createDictionary(file);
+    createDictionary(root, file);
   } catch (error) {
     if (!isErrno(error, 'EEXIST')) {
       throw error;

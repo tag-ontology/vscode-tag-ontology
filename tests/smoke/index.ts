@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import * as vscode from 'vscode';
+import type { RawDictionary } from 'tag-ontology';
 import type { Api } from '../../src/extension.ts';
 
 async function waitForWebviewReady(ready: Promise<void>, ms: number, message: string): Promise<void> {
@@ -41,7 +42,9 @@ export async function run(): Promise<void> {
   assert.equal(s.source, 'project');
   const vaultRoot = realpathSync(join(__dirname, '../../tests/fixtures/smoke-vault'));
   const projectRoot = realpathSync(join(__dirname, '../../tests/fixtures/smoke-project'));
-  assert.equal(s.vault, vaultRoot);
+  // Windows doesn't tell d: from D:.
+  const isAt = (actual: string | null | undefined, file: string) => { assert.equal(relative(file, actual ?? ''), '', `${actual} is ${file}`); };
+  isAt(s.vault, vaultRoot);
   assert.equal(vscode.workspace.getConfiguration('tagOntology').get('colors.mode'), 'default');
   assert.deepEqual(s.errors, []);
   assert.deepEqual(s.issues, []);
@@ -72,7 +75,8 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('tagOntology.sidebar.focus');
   await waitForWebviewReady(api.webviewReady, 15_000, 'webview did not report ready');
   await api.receive({ type: 'open-document', source: 'project', path: 'docs/guide.md' });
-  assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, join(projectRoot, 'docs/guide.md'));
+  assert.ok(vscode.window.activeTextEditor);
+  isAt(vscode.window.activeTextEditor.document.uri.fsPath, join(projectRoot, 'docs/guide.md'));
   await api.receive({ type: 'show', source: 'vault' });
   assert.equal(api.snapshot()?.source, 'vault');
   assert.deepEqual(Object.keys(api.snapshot()!.raw as object), ['llm']);
@@ -123,7 +127,7 @@ export async function run(): Promise<void> {
   await api.receiveGraph({ type: 'show-group', tag: 'rag', notes: [{ path: 'README.md', mtime: s.documents[0]!.mtime! }] });
   await api.receive({ type: 'take-out-notes', tag: 'rag', paths: ['README.md'] });
   await api.receiveGraph({ type: 'open-document', source: 'project', path: 'README.md' });
-  assert.equal(vscode.window.activeTextEditor.document.uri.fsPath, join(projectRoot, 'README.md'));
+  isAt(vscode.window.activeTextEditor.document.uri.fsPath, join(projectRoot, 'README.md'));
   await api.receive({ type: 'show', source: 'vault' });
   await api.receiveGraph({ type: 'open-document', source: 'vault', path: 'notes/llm.md' });
   assert.equal(vscode.window.activeTextEditor.document.uri.scheme, 'tag-ontology-vault');
@@ -172,6 +176,26 @@ export async function run(): Promise<void> {
     });
     assert.deepEqual(paths.map(tagsOf), [['search'], ['search']]);
     assert.deepEqual(JSON.parse(readFileSync(touched[0]!, 'utf8')), { 'README.md': { tags: ['search'], sha256: '0' } });
+    // Neither the notes nor .tow/ change when .tow/ leads out of the project.
+    const tow = join(projectRoot, '.tow'), away = mkdtempSync(join(projectRoot, '..', 'away-'));
+    renameSync(tow, join(away, 'tow'));
+    symlinkSync(join(away, 'tow'), tow, 'junction');
+    try {
+      const files = [join(tow, 'documents.json'), touched[2]!], before = files.map(file => readFileSync(file, 'utf8'));
+      await assert.rejects(api.receive({ type: 'rewrite-notes', from: 'search', to: 'rag', paths }), /\.tow, which is a link that leads out/);
+      // A rename stops before the dictionary is saved.
+      const dictionary = JSON.parse(readFileSync(touched[1]!, 'utf8')) as RawDictionary;
+      await api.receive({
+        type: 'save-change', change: { kind: 'edit', tag: 'search', draft: { ...draft, name: 'finding' } }, base: dictionary,
+        rewriteNotes: { from: 'search', to: 'finding', paths },
+      });
+      assert.deepEqual(JSON.parse(readFileSync(touched[1]!, 'utf8')), dictionary);
+      assert.deepEqual(files.map(file => readFileSync(file, 'utf8')), before);
+    } finally {
+      unlinkSync(tow);
+      renameSync(join(away, 'tow'), tow);
+      rmSync(away, { recursive: true, force: true });
+    }
   } finally {
     rmSync(latin1, { force: true });
     for (const [i, file] of touched.entries()) writeFileSync(file, originals[i]!);

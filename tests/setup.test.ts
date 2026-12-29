@@ -82,7 +82,7 @@ test('setUpProject writes what tow project init writes in local mode', () => {
   withTempSetupEnv(({ root, home, readText }) => {
     const created = setUpProject(root, home, null);
     assert.deepEqual(
-      created.map(f => relative(root, f)),
+      created.map(f => relative(root, f).replaceAll('\\', '/')),
       ['.tow/.gitignore', '.tow/config.json', '.tow/documents.json', '.tow/tag-dictionary.json'],
     );
     assert.equal(
@@ -104,7 +104,7 @@ test('setUpProject copies the vault tag manual only when a vault has one', () =>
     writeText('tow/tags.md', '# Tags\n', towVault);
     const created = setUpProject(root, home, towVault);
     assert.deepEqual(
-      created.map(f => relative(root, f)),
+      created.map(f => relative(root, f).replaceAll('\\', '/')),
       ['.tow/.gitignore', '.tow/config.json', '.tow/documents.json', '.tow/tag-dictionary.json', '.tow/tags.md'],
     );
     assert.equal(readText('.tow/tags.md'), '# Tags\n');
@@ -156,10 +156,11 @@ test('setUpProject writes nothing when any target exists', () => {
     const escapingProject = join(tmp, 'escaping-project');
     mkdir('.', escapingProject);
     symlinkSync(outside, join(escapingProject, '.tow'));
-    assert.throws(
-      () => setUpProject(escapingProject, home, null),
-      error => error instanceof ConfigError && /must stay inside the project/.test(error.message),
-    );
+    assert.throws(() => setUpProject(escapingProject, home, null), /\.tow, which is a link that leads out/);
+    const danglingProject = join(tmp, 'dangling-project');
+    mkdir('.', danglingProject);
+    symlinkSync(join(tmp, 'no-folder'), join(danglingProject, '.tow'));
+    assert.throws(() => setUpProject(danglingProject, home, null), /\.tow is a link to something that does not exist/);
     assert.deepEqual(readdirSync(outside), []);
   });
 });
@@ -237,7 +238,7 @@ test('setUpProject treats unavailable git outside repos as non-Git, and fails cl
   });
 });
 
-test('setUpProject rolls back created files if post-write git check-ignore verification fails', () => {
+test('setUpProject rolls back created files if post-write git check-ignore verification fails', { skip: process.platform === 'win32' && 'the stand-in for Git is a shell script' }, () => {
   withTempSetupEnv(({ tmp, root, home, writeText, mkdir }) => {
     const fakeBin = join(tmp, 'fake-bin');
     mkdir('.', fakeBin);
@@ -321,7 +322,7 @@ test('ensureDictionary sets up an unconfigured project on its first write', () =
     assert.match(readText('.tow/config.json'), /"kind": "project"/);
     assert.equal(ensureDictionary(root, home, null, file), null);
     // The sidebar's form for a dictionary not created yet sends an empty base; it matches the new file.
-    assert.equal(saveChanges(file, [{ kind: 'add', draft: { ...emptyDraft(), name: 'rag' } }], {}).ok, true);
+    assert.equal(saveChanges(dirname(file), file, [{ kind: 'add', draft: { ...emptyDraft(), name: 'rag' } }], {}).ok, true);
     assert.deepEqual(Object.keys(JSON.parse(readText('.tow/tag-dictionary.json')) as object), ['rag']);
   });
 });

@@ -40,3 +40,14 @@ jobs:
       - run: xvfb-run -a npm run test:host
         env:
           VSCODE_VERSION: ${{ matrix.vscode }}
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:host
