@@ -82,7 +82,7 @@ test('setUpProject writes what tow project init writes in local mode', () => {
   withTempSetupEnv(({ root, home, readText }) => {
     const created = setUpProject(root, home, null);
     assert.deepEqual(
-      created.map(f => relative(root, f)),
+      created.map(f => relative(root, f).replaceAll('\\', '/')),
       ['.tow/.gitignore', '.tow/config.json', '.tow/documents.json', '.tow/tag-dictionary.json'],
     );
     assert.equal(
@@ -104,7 +104,7 @@ test('setUpProject copies the vault tag manual only when a vault has one', () =>
     writeText('tow/tags.md', '# Tags\n', towVault);
     const created = setUpProject(root, home, towVault);
     assert.deepEqual(
-      created.map(f => relative(root, f)),
+      created.map(f => relative(root, f).replaceAll('\\', '/')),
       ['.tow/.gitignore', '.tow/config.json', '.tow/documents.json', '.tow/tag-dictionary.json', '.tow/tags.md'],
     );
     assert.equal(readText('.tow/tags.md'), '# Tags\n');
@@ -238,7 +238,7 @@ test('setUpProject treats unavailable git outside repos as non-Git, and fails cl
   });
 });
 
-test('setUpProject rolls back created files if post-write git check-ignore verification fails', () => {
+test('setUpProject rolls back created files if post-write git check-ignore verification fails', { skip: process.platform === 'win32' && 'the stand-in for Git is a shell script' }, () => {
   withTempSetupEnv(({ tmp, root, home, writeText, mkdir }) => {
     const fakeBin = join(tmp, 'fake-bin');
     mkdir('.', fakeBin);

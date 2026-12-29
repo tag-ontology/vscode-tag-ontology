@@ -119,6 +119,8 @@ test('readProjectScope surfaces non-ENOENT read errors as ConfigError', () => {
     );
   });
 
+  // Windows says of a path through a file that it does not exist.
+  if (process.platform === 'win32') return;
   withTempProject(({ root, writeText }) => {
     writeText('.tow', 'not a directory');
     assert.throws(

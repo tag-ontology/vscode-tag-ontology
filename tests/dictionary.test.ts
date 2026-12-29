@@ -360,7 +360,7 @@ test('saveChanges answers a failed write instead of throwing', () => {
     const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'invalid');
-    assert.match(result.message, /ENAMETOOLONG/);
+    assert.match(result.message, /^Nothing was changed: a+\.json can't be written/);
     assert.equal(readFileSync(file, 'utf8'), before);
   });
 });
