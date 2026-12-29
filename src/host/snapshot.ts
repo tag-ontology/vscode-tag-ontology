@@ -118,7 +118,7 @@ function resolveConnectedVault(
   }
   try {
     const found = findVault(root, env, home);
-    return found && found.root !== root ? found.root : null;
+    return found && relative(found.root, root) !== '' ? found.root : null;
   } catch (error) {
     if (!(error instanceof ConfigError)) {
       throw error;

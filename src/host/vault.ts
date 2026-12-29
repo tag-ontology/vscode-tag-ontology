@@ -78,6 +78,9 @@ export function readUtf8(path: string): string {
   return UTF8_DECODER.decode(readFileSync(path));
 }
 
+// The full name on Windows, where a folder can also be given by a short one (RUNNER~1).
+const realPath = process.platform === 'win32' ? realpathSync.native : realpathSync;
+
 /** @internal Resolve symlinks along the longest existing prefix, matching Python `Path.resolve()`. */
 export function resolvePath(path: string): string {
   const abs = resolve(path);
@@ -85,7 +88,7 @@ export function resolvePath(path: string): string {
   let current = abs;
   for (;;) {
     try {
-      const real = realpathSync(current);
+      const real = realPath(current);
       return tail.length > 0 ? join(real, ...tail.reverse()) : real;
     } catch {
       const parent = dirname(current);
@@ -100,13 +103,9 @@ export function resolvePath(path: string): string {
 
 /** @internal Return whether `child` is `parent` or inside `parent`, matching Python `is_relative_to`. */
 export function isRelativeTo(child: string, parent: string): boolean {
-  const normalizedParent = resolve(parent);
-  const normalizedChild = resolve(child);
-  if (normalizedChild === normalizedParent) {
-    return true;
-  }
-  const prefix = normalizedParent.endsWith(sep) ? normalizedParent : `${normalizedParent}${sep}`;
-  return normalizedChild.startsWith(prefix);
+  // `relative` ignores case on Windows, where VS Code writes d: and links lead to D:.
+  const from = relative(parent, child);
+  return from === '' || !(from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from));
 }
 
 /** Whether `file` lies in `root` with every link on its way followed. */
@@ -323,7 +322,7 @@ function upward(start: string, home: string): string[] {
   let current = resolvePath(start);
   const homeRoot = resolvePath(home);
   const underHome = isRelativeTo(current, homeRoot);
-  while (!(underHome && current === homeRoot)) {
+  while (!(underHome && relative(current, homeRoot) === '')) {
     ancestors.push(current);
     const parent = dirname(current);
     if (parent === current) {

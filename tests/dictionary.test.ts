@@ -435,3 +435,19 @@ test('a link at the dictionary itself is replaced, not followed', () => {
     rmSync(at, { recursive: true, force: true });
   }
 });
+
+test('a .tow/ link that stays in the folder works, by any spelling of the folder', () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  try {
+    mkdirSync(join(at, 'real'));
+    // A junction needs no special rights on Windows.
+    symlinkSync(join(at, 'real'), join(at, '.tow'), 'junction');
+    const text = serialize({ a: { description: 'A', broader: [] } });
+    writeFileSync(join(at, 'real/tag-dictionary.json'), text);
+    const root = process.platform === 'win32' ? at.replace(/^./, drive => drive === drive.toLowerCase() ? drive.toUpperCase() : drive.toLowerCase()) : at;
+    assert.equal(saveChanges(root, join(root, '.tow/tag-dictionary.json'), [add('b', ['a'])], JSON.parse(text) as RawDictionary).ok, true);
+    assert.match(readFileSync(join(at, 'real/tag-dictionary.json'), 'utf8'), /"b"/);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});
