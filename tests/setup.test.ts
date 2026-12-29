@@ -175,6 +175,18 @@ test('setUpProject refuses a vault folder and the home folder', () => {
     writeText('tow.json', '{}\n', legacyVault);
     assert.throws(() => setUpProject(legacyVault, home, null), /vault/);
 
+    const truncatedVault = join(tmp, 'truncated-vault');
+    writeText('tow/config.json', '{"kind": "vault", ', truncatedVault);
+    writeText('tow/tag-dictionary.json', '{}\n', truncatedVault);
+    assert.throws(() => setUpProject(truncatedVault, home, null), SettingsError);
+    assert.equal(existsSync(join(truncatedVault, '.tow')), false);
+
+    const missingKindVault = join(tmp, 'missing-kind-vault');
+    writeText('tow/config.json', '{"scope": "vault"}\n', missingKindVault);
+    writeText('tow/tag-dictionary.json', '{}\n', missingKindVault);
+    assert.throws(() => setUpProject(missingKindVault, home, null), SettingsError);
+    assert.equal(existsSync(join(missingKindVault, '.tow')), false);
+
     assert.throws(() => setUpProject(home, home, null), SettingsError);
     assert.equal(existsSync(join(home, '.tow')), false);
 

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { SettingsError, isInside, isSamePlace, readText, realPlace, requireInside, vaultLayout } from 'tag-ontology/vault';
+import { SettingsError, findVault, isInside, isSamePlace, readText, realPlace, requireInside, vaultLayout } from 'tag-ontology/vault';
 import { createDictionary } from './dictionary.ts';
 import { DEFAULT_EXCLUDE, requireSettings } from './project.ts';
 import { errorMessage, isErrno } from './vault.ts';
@@ -103,7 +103,8 @@ function readVaultManual(vault: string | null): string | null {
  */
 export function setUpProject(root: string, home: string, vault: string | null): string[] {
   const projectRoot = realPlace(root);
-  if (vaultLayout(projectRoot) !== 'plain') {
+  const vaultHere = findVault({ cwd: projectRoot, home: projectRoot, env: {}, root: projectRoot });
+  if (vaultHere && vaultHere.layout !== 'plain') {
     throw new SettingsError(`project root is a vault; refusing project init: ${projectRoot}`);
   }
   if (isSamePlace(projectRoot, home)) {

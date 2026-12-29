@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { compareIssues, isIncludedNote, validate, type Issue } from 'tag-ontology';
 import {
-  SettingsError, findVault, isSamePlace, readDictionary, readVaultSettings, vaultLayout, type VaultSettings,
+  SettingsError, findVault, isSamePlace, readDictionary, readVaultSettings, type VaultLayout, type VaultSettings,
 } from 'tag-ontology/vault';
 import { dictionaryLocation, type DictionaryLocation } from './dictionary.ts';
 import { collectDocuments, type DocumentInfo } from './documents.ts';
@@ -46,9 +46,24 @@ function resolveScope(root: string): {
   errors: string[];
 } {
   const errors: string[] = [];
-  if (vaultLayout(root) !== 'plain') {
+  let layout: VaultLayout = 'plain';
+  try {
+    layout = findVault({ cwd: root, home: root, env: {}, root })?.layout ?? 'plain';
+  } catch (error) {
+    if (!(error instanceof SettingsError)) {
+      throw error;
+    }
+    errors.push(error.message);
+    return {
+      configured: true,
+      config: null,
+      scope: { exclude: [], docs: [] },
+      errors,
+    };
+  }
+  if (layout !== 'plain') {
     try {
-      const config = readVaultSettings(root);
+      const config = readVaultSettings(root, layout);
       return {
         configured: true,
         config,
@@ -125,7 +140,9 @@ function resolveConnectedVault(
     if (!(error instanceof SettingsError)) {
       throw error;
     }
-    errors.push(error.message);
+    if (!errors.includes(error.message)) {
+      errors.push(error.message);
+    }
     return null;
   }
 }

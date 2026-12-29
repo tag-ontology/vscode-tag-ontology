@@ -172,6 +172,22 @@ test('readSnapshot falls back to findDictionary and empty excludes when vault co
   });
 });
 
+test('readSnapshot reports unreadable vault settings for both vault and project views without duplicates', () => {
+  withTempWorkspace(({ root, home, writeJson, writeText }) => {
+    writeText('tow/config.json', '{"kind": "vault", ');
+    writeJson('tow/tag-dictionary.json', { ai: { description: 'AI', broader: [] } });
+    writeText('01_Projects/a.md', '# Project\n');
+
+    for (const source of ['vault', 'project'] as const) {
+      const s = readSnapshot(root, source, {}, home);
+      assert.equal(s.configured, true, source);
+      assert.equal(s.vault, null, source);
+      assert.equal(s.errors.length, 1, source);
+      assert.match(s.errors[0]!, /tow[\\/]config\.json/, source);
+    }
+  });
+});
+
 test('readSnapshot of a vault source does not look for another vault', () => {
   withTempWorkspace(({ tmp, home, writeJson, writeText }) => {
     const vault = join(tmp, 'vault');
