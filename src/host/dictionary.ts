@@ -1,4 +1,4 @@
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   Ontology,
@@ -13,8 +13,9 @@ import {
   type Draft,
   type RawDictionary,
 } from 'tag-ontology';
-import { findDictionary, writeDictionary } from 'tag-ontology/vault';
-import { errorMessage, isErrno, readUtf8, requireInside, requireTarget, shown, type VaultConfig } from './vault.ts';
+import { createFile, findDictionary, readText, requireInside, requireTarget, shownPath, writeDictionary, type VaultSettings } from 'tag-ontology/vault';
+import { requireSettings } from './project.ts';
+import { errorMessage, isErrno } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
 export interface DictionaryLocation {
@@ -158,7 +159,7 @@ function isFile(path: string): boolean {
  * Resolve the project or vault tag dictionary file path for `root` and report whether it exists.
  * Plain folders fall back to `.tow/tag-dictionary.json` when none of the core locations exist.
  */
-export function dictionaryLocation(root: string, vault: VaultConfig | null): DictionaryLocation {
+export function dictionaryLocation(root: string, vault: VaultSettings | null): DictionaryLocation {
   if (vault !== null) {
     const file = join(root, vault.tagDictionary);
     return { file, exists: isFile(file) };
@@ -175,7 +176,7 @@ export function createDictionary(root: string, file: string): void {
   requireInside(root, dirname(file));
   requireTarget(root, file);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, serialize({}), { encoding: 'utf8', flag: 'wx' });
+  createFile(file, serialize({}));
 }
 
 /**
@@ -184,9 +185,14 @@ export function createDictionary(root: string, file: string): void {
  * Never throws for an unwritable file, or one that a link leads out of `root`: that comes back as an `invalid` result.
  */
 export function saveChanges(root: string, file: string, changes: readonly Change[], base: RawDictionary): SaveResult {
+  try {
+    requireSettings(root);
+  } catch (error) {
+    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${errorMessage(error)}` };
+  }
   let text: string;
   try {
-    text = readUtf8(file);
+    text = readText(file);
   } catch (error) {
     if (isErrno(error, 'ENOENT')) {
       return { ok: false, reason: 'missing' };
@@ -234,7 +240,7 @@ export function saveChanges(root: string, file: string, changes: readonly Change
     return { ok: true, hash: writeDictionary(file, latest, { eol }) };
   } catch (error) {
     // A write that fails (read-only folder, full disk) is answered like any refusal, so callers always have a reply to post.
-    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${shown(root, file)} can't be written (${errorMessage(error)}).` };
+    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${shownPath(root, file)} can't be written (${errorMessage(error)}).` };
   }
 }
 

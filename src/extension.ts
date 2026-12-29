@@ -12,12 +12,11 @@ import { importChanges, missingBroader, saveChanges } from './host/dictionary.ts
 import { planTagRewrite, saveRename, type TagRewrite } from './host/documents.ts';
 import { ancestorsToExpand, coerceLayout, pruneExpanded, toggleExpandedList } from './host/graph-sync.ts';
 import { paletteUpdates } from './host/palettes.ts';
-import { ConfigError } from './host/project.ts';
+import { SettingsError, leadsOutMessage } from 'tag-ontology/vault';
 import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
-import { leadsOutMessage } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -1176,7 +1175,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       try {
         setUpProject(target.uri.fsPath, homedir(), currentProject?.vault ?? null);
       } catch (error) {
-        if (error instanceof ConfigError) {
+        if (error instanceof SettingsError) {
           void vscode.window.showErrorMessage(error.message);
           return;
         }
