@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { SettingsError, findVault as find, readVaultSettings, vaultLayout } from 'tag-ontology/vault';
+import { SettingsError, VAULT_DEFAULTS, findVault as find, readVaultSettings, scan, vaultLayout } from 'tag-ontology/vault';
 import { vaultExcludes } from '../src/host/vault.ts';
 
 function findVault(cwd: string, env: Readonly<Record<string, string | undefined>>, home: string): { root: string; source: string } | null {
@@ -339,4 +339,19 @@ test('findVault reports a broken connection', () => {
     writeJson(join(home, '.tow/config.json'), { kind: 'user', vault: join(tmp, 'deleted-vault') });
     assert.throws(() => findVault(project, {}, home), SettingsError);
   });
+});
+
+test('vaultExcludes knows a folder by either form of its name', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-names-')));
+  try {
+    for (const name of ['프로젝트', '개인']) mkdirSync(join(root, name.normalize('NFD')));
+    writeFileSync(join(root, '개인'.normalize('NFD'), 'a.md'), 'private');
+    writeFileSync(join(root, '프로젝트'.normalize('NFD'), 'b.md'), 'x');
+    // Linux has only the name that was made, and the settings have to say that one.
+    const projects = existsSync(join(root, '프로젝트')) ? '프로젝트' : '프로젝트'.normalize('NFD');
+    const exclude = vaultExcludes(root, { ...VAULT_DEFAULTS, projects });
+    assert.deepEqual(scan(root, { exclude }).notes.map(note => note.path), [`${projects}/b.md`]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

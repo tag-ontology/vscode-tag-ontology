@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { PARA, type VaultSettings } from 'tag-ontology/vault';
+import { PARA, plainName, type VaultSettings } from 'tag-ontology/vault';
 
 /** @internal Format an unknown thrown value into a concise message. */
 export function errorMessage(error: unknown): string {
@@ -35,7 +35,8 @@ export function vaultExcludes(root: string, config: VaultSettings): string[] {
   const keep = new Set(PARA.map(key => config[key]));
   const outside = new Set<string>(excluded);
   for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || keep.has(entry.name) || entry.name === 'tow') {
+    const name = plainName(root, entry.name);
+    if (name.startsWith('.') || keep.has(name) || name === 'tow') {
       continue;
     }
     if (
@@ -43,7 +44,7 @@ export function vaultExcludes(root: string, config: VaultSettings): string[] {
       (entry.isSymbolicLink() && isDir(join(root, entry.name))) ||
       extname(entry.name) === '.md'
     ) {
-      outside.add(entry.name);
+      outside.add(name);
     }
   }
   return [...outside].sort();

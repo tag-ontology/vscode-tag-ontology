@@ -353,7 +353,7 @@ test('saveChanges answers a failed write instead of throwing', () => {
   withTempDictEnv(({ root, writeDict }) => {
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     // The temporary file beside the dictionary gets a longer name than the file system allows, so only the write fails.
-    const file = join(root, `${'a'.repeat(230)}.json`);
+    const file = join(root, `${'a'.repeat(245)}.json`);
     writeDict(base, file);
     const before = readFileSync(file, 'utf8');
     const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
