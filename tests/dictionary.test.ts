@@ -28,7 +28,7 @@ const TOW_CONFIG: VaultConfig = {
 /** Works the change out and writes it. */
 function rewriteOverlayTags(...args: Parameters<typeof planOverlayTags>): string[] {
   const plan = planOverlayTags(...args);
-  plan.save();
+  for (const write of plan.writes) write.save();
   return plan.paths;
 }
 

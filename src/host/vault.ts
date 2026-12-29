@@ -127,7 +127,8 @@ function linkTo(root: string, path: string): string {
 /** Why nothing was written to `files`, which a link leads out of `root`. */
 export function leadsOutMessage(root: string, files: readonly string[]): string {
   const names = files.map(file => relative(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
-  return `Nothing was written to ${names.join(', ')}: ${links.join(', ')} is a link that leads out of the opened folder. Replace it with a file or folder of its own.`;
+  const where = names.join() === links.join() ? '' : ` to ${names.join(', ')}`;
+  return `Nothing was written${where}: ${links.join(', ')} is a link that leads out of the opened folder. Replace it with a file or folder of its own.`;
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   resizePalette, resolveLocale, savePalette, setLocale, t, tPlural, type ViewSettings,
 } from 'tag-ontology/view';
 import { importChanges, missingBroader, saveChanges } from './host/dictionary.ts';
-import { planTagRewrite, type TagRewrite } from './host/documents.ts';
+import { planTagRewrite, saveRename, type TagRewrite } from './host/documents.ts';
 import { ancestorsToExpand, coerceLayout, pruneExpanded, toggleExpandedList } from './host/graph-sync.ts';
 import { paletteUpdates } from './host/palettes.ts';
 import { ConfigError } from './host/project.ts';
@@ -30,8 +30,7 @@ function planNotes(snapshot: Snapshot, { from, to, paths }: { from: string; to: 
   return planTagRewrite(snapshot.root, from, to, paths.filter(path => documentFile(snapshot, path) !== null));
 }
 
-function rewriteNotes(snapshot: Snapshot, { left, outside, save }: TagRewrite, from: string, to: string): void {
-  const updated = save();
+function sayRewritten(snapshot: Snapshot, { left, outside }: TagRewrite, updated: readonly string[], from: string, to: string): void {
   if (outside.length > 0) {
     showError(new Error(leadsOutMessage(snapshot.root, outside.map(path => join(snapshot.root, path)))));
   }
@@ -756,14 +755,13 @@ export function activate(context: vscode.ExtensionContext): Api {
           postMessage({ type: 'saved', result: { ok: false, reason: 'invalid', message: errorMessage(error) } });
           return;
         }
-        const result = saveChanges(project.root, project.dictionary.file, [message.change], message.base);
+        const { root, dictionary: { file } } = project;
+        const { result, updated } = rewrite
+          ? saveRename(root, file, [message.change], message.base, rewrite)
+          : { result: saveChanges(root, file, [message.change], message.base), updated: [] };
         postMessage({ type: 'saved', result });
         if (result.ok && rewrite && message.rewriteNotes) {
-          try {
-            rewriteNotes(project, rewrite, message.rewriteNotes.from, message.rewriteNotes.to);
-          } catch (error) {
-            showError(error);
-          }
+          sayRewritten(project, rewrite, updated, message.rewriteNotes.from, message.rewriteNotes.to);
         }
         if (result.ok && message.change.kind === 'edit' && message.change.tag !== message.change.draft.name) {
           const from = message.change.tag;
@@ -786,7 +784,8 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       case 'rewrite-notes': {
         if (!project || shown !== 'project') return;
-        rewriteNotes(project, planNotes(project, message), message.from, message.to);
+        const rewrite = planNotes(project, message);
+        sayRewritten(project, rewrite, rewrite.save(), message.from, message.to);
         await reload();
         return;
       }

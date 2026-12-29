@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { OVERLAY_FILES, collectDocuments, planOverlayTags, planTagRewrite, type DocumentInfo } from '../src/host/documents.ts';
+import { draftOf } from 'tag-ontology';
+import { OVERLAY_FILES, collectDocuments, planOverlayTags, planTagRewrite, saveRename, type DocumentInfo } from '../src/host/documents.ts';
 
 /** Works the change out and writes it. */
 function rewriteOverlayTags(...args: Parameters<typeof planOverlayTags>): string[] {
   const plan = planOverlayTags(...args);
-  plan.save();
+  for (const write of plan.writes) write.save();
   return plan.paths;
 }
 
@@ -217,13 +219,13 @@ test('rewriteOverlayTags renames a tag in both overlay files and keeps the rest 
   });
 });
 
-test('rewriteOverlayTags leaves unrelated, malformed and missing overlay files alone', () => {
+test('rewriteOverlayTags leaves unrelated and missing overlay files alone, and stops at a malformed one', () => {
   withTempWorkspace(({ root, writeText }) => {
     assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), []);
     const other = '{ "a.md": { "tags": ["llm"] } }', broken = '{ "a.md": { "tags": "rag" } }';
     writeText('.tow/documents.json', other);
     writeText('.tow/documents.local.json', broken);
-    assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), []);
+    assert.throws(() => rewriteOverlayTags(root, 'llm', 'x', ['a.md']), /\.tow\/documents\.local\.json has to be corrected first/);
     assert.equal(readFileSync(join(root, '.tow/documents.json'), 'utf8'), other);
     assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), broken);
   });
@@ -246,7 +248,7 @@ test('rewriteOverlayTags does not write through a link that leads out of the pro
 });
 
 test('planTagRewrite changes the text and the .tow/ tags of a document together, or neither', { skip: process.platform === 'win32' }, () => {
-  withTempWorkspace(({ root, note, json, writeText }) => {
+  withTempWorkspace(({ root, note, json }) => {
     const text = '---\ntags: [rag]\n---\nx\n', latin1 = Buffer.from(`${text}caf\xe9\n`, 'latin1');
     const read = (path: string) => readFileSync(join(root, path), 'utf8'), tagsIn = (path: string) => (JSON.parse(read('.tow/documents.json')) as Record<string, { tags: string[] }>)[path]?.tags;
     note('a.md', text);
@@ -275,14 +277,45 @@ test('planTagRewrite changes the text and the .tow/ tags of a document together,
       assert.throws(() => planTagRewrite(root, 'new', 'rag', paths), /\.tow\/documents\.local\.json can't be read as UTF-8/);
       assert.deepEqual([read('a.md'), read('.tow/documents.json')], [text.replace('rag', 'new'), now]);
 
-      // .tow/ can't be written at the last moment: the notes are put back.
-      writeText('.tow/documents.local.json', '{}');
-      const late = planTagRewrite(root, 'new', 'rag', ['a.md']);
-      rmSync(join(root, '.tow'), { recursive: true });
-      assert.throws(() => late.save());
-      assert.equal(read('a.md'), text.replace('rag', 'new'));
     } finally {
       rmSync(outside);
     }
+  });
+});
+
+test('a rename that fails while it writes leaves the dictionary, the notes and .tow/ as they were', () => {
+  withTempWorkspace(({ root, note, json }) => {
+    const text = '---\ntags: [rag]\n---\nx\n', base = { rag: { description: 'R', broader: [] } };
+    for (const path of ['a.md', 'b.md']) note(path, text);
+    json('.tow/tag-dictionary.json', base);
+    for (const name of ['.tow/documents.json', '.tow/documents.local.json']) json(name, { 'a.md': { tags: ['rag'] } });
+    const files = ['a.md', 'b.md', '.tow/tag-dictionary.json', '.tow/documents.json', '.tow/documents.local.json'].map(path => join(root, path));
+    const read = () => files.map(file => readFileSync(file, 'utf8')), before = read();
+    const draft = { ...draftOf(base, 'rag'), name: 'new' };
+    const rename = () => saveRename(root, files[2]!, [{ kind: 'edit', tag: 'rag', draft }], base, planTagRewrite(root, 'rag', 'new', ['a.md', 'b.md']));
+
+    // A full disk empties the note that was being written; the .tow/ files fail when they take the place of the old ones.
+    const { writeFileSync: write, renameSync: rename_ } = fs;
+    for (const failing of ['b.md', 'documents.json', 'documents.local.json']) {
+      let failed = false;
+      const fail = (file: unknown): boolean => !failed && String(file).endsWith(failing) && (failed = true);
+      fs.writeFileSync = ((file: string, ...rest: [string]) => {
+        if (failing.endsWith('.md') && fail(file)) { write(file, ''); throw new Error('ENOSPC'); }
+        write(file, ...rest);
+      }) as typeof write;
+      fs.renameSync = (from, to) => { if (fail(to)) throw new Error('EPERM'); rename_(from, to); };
+      syncBuiltinESMExports();
+      try {
+        const { result, updated } = rename();
+        assert.equal(!result.ok && result.reason === 'invalid' && result.message.startsWith('Nothing was changed: ') && result.message.includes(failing), true, failing);
+        assert.deepEqual(updated, []);
+      } finally {
+        Object.assign(fs, { writeFileSync: write, renameSync: rename_ });
+        syncBuiltinESMExports();
+      }
+      assert.deepEqual(read(), before, failing);
+    }
+    assert.deepEqual(rename().updated, ['a.md', 'b.md']);
+    assert.ok(read().every(content => content.includes('new')));
   });
 });
