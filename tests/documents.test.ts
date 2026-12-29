@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { draftOf } from 'tag-ontology';
+import { leadsOutMessage } from '../src/host/vault.ts';
 import { OVERLAY_FILES, collectDocuments, planOverlayTags, planTagRewrite, saveRename, type DocumentInfo } from '../src/host/documents.ts';
 
 /** Works the change out and writes it. */
@@ -265,6 +266,7 @@ test('planTagRewrite changes the text and the .tow/ tags of a document together,
       const plan = planTagRewrite(root, 'rag', 'new', paths);
       assert.deepEqual([read('a.md'), read('.tow/documents.json')], [text, before], 'nothing is written yet');
       assert.deepEqual([plan.left, plan.outside], [process.getuid?.() === 0 ? ['other.md'] : ['other.md', 'closed.md'], ['link.md']]);
+      assert.equal(leadsOutMessage(root, [join(root, 'link.md')]), 'Left as it is: link.md, which is a link that leads out of the opened folder. Replace the link with a file or folder of its own.');
       assert.deepEqual(plan.save().slice(0, 2), ['a.md', 'only-tow.md'].slice(0, 2));
       assert.equal(read('a.md'), text.replace('rag', 'new'));
       assert.deepEqual(['a.md', 'only-tow.md', 'other.md', 'link.md'].map(tagsIn), [['new'], ['new'], ['rag'], ['rag']]);

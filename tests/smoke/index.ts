@@ -179,7 +179,7 @@ export async function run(): Promise<void> {
     symlinkSync(join(away, 'tow'), tow, 'junction');
     try {
       const files = [join(tow, 'documents.json'), touched[2]!], before = files.map(file => readFileSync(file, 'utf8'));
-      await assert.rejects(api.receive({ type: 'rewrite-notes', from: 'search', to: 'rag', paths }), /\.tow is a link that leads out/);
+      await assert.rejects(api.receive({ type: 'rewrite-notes', from: 'search', to: 'rag', paths }), /\.tow, which is a link that leads out/);
       // A rename stops before the dictionary is saved.
       const dictionary = JSON.parse(readFileSync(touched[1]!, 'utf8')) as RawDictionary;
       await api.receive({

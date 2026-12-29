@@ -1,5 +1,5 @@
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   Ontology,
   apply,
@@ -227,10 +227,14 @@ export function saveChanges(root: string, file: string, changes: readonly Change
   try {
     // A link at the file itself is replaced by the write; one above it would be followed.
     requireInside(root, dirname(file));
+  } catch (error) {
+    return { ok: false, reason: 'invalid', message: errorMessage(error) };
+  }
+  try {
     return { ok: true, hash: writeDictionary(file, latest, { eol }) };
   } catch (error) {
     // A write that fails (read-only folder, full disk) is answered like any refusal, so callers always have a reply to post.
-    return { ok: false, reason: 'invalid', message: errorMessage(error) };
+    return { ok: false, reason: 'invalid', message: `Nothing was changed: ${relative(root, file)} can't be written (${errorMessage(error)}).` };
   }
 }
 

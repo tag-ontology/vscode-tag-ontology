@@ -156,7 +156,7 @@ test('setUpProject writes nothing when any target exists', () => {
     const escapingProject = join(tmp, 'escaping-project');
     mkdir('.', escapingProject);
     symlinkSync(outside, join(escapingProject, '.tow'));
-    assert.throws(() => setUpProject(escapingProject, home, null), /\.tow is a link that leads out/);
+    assert.throws(() => setUpProject(escapingProject, home, null), /\.tow, which is a link that leads out/);
     const danglingProject = join(tmp, 'dangling-project');
     mkdir('.', danglingProject);
     symlinkSync(join(tmp, 'no-folder'), join(danglingProject, '.tow'));

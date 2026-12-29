@@ -124,11 +124,11 @@ function linkTo(root: string, path: string): string {
   return relative(root, at);
 }
 
-/** Why nothing was written to `files`, which a link leads out of `root`. */
+/** Why `files`, which a link leads out of `root`, were left as they are. It says nothing about other files. */
 export function leadsOutMessage(root: string, files: readonly string[]): string {
   const names = files.map(file => relative(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
-  const where = names.join() === links.join() ? '' : ` to ${names.join(', ')}`;
-  return `Nothing was written${where}: ${links.join(', ')} is a link that leads out of the opened folder. Replace it with a file or folder of its own.`;
+  const why = names.join() === links.join() ? ', which is a link that leads' : `, because ${links.join(', ')} is a link that leads`;
+  return `Left as it is: ${names.join(', ')}${why} out of the opened folder. Replace the link with a file or folder of its own.`;
 }
 
 /**
@@ -136,7 +136,7 @@ export function leadsOutMessage(root: string, files: readonly string[]): string 
  * hold a link, such as `.tow/` itself, that leads a write to any file of the user.
  */
 export function requireInside(root: string, folder: string): void {
-  if (!isInsideReal(root, folder)) throw new Error(leadsOutMessage(root, [folder]));
+  if (!isInsideReal(root, folder)) throw new Error(`Nothing was written. ${leadsOutMessage(root, [folder])}`);
   for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
 }
 

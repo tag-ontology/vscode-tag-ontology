@@ -406,7 +406,7 @@ test('nothing is written through a .tow/ that leads out of the folder', { skip: 
     mkdirSync(root);
     mkdirSync(outside);
     symlinkSync(outside, join(root, '.tow'));
-    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow is a link that leads out of the opened folder/);
+    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow, which is a link that leads out of the opened folder/);
     assert.deepEqual(readdirSync(outside), []);
     const text = serialize({ a: { description: 'A', broader: [] } }), overlay = '{"a.md": {"tags": ["a"]}}';
     writeFileSync(join(outside, 'tag-dictionary.json'), text);
