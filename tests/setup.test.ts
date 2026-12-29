@@ -156,10 +156,11 @@ test('setUpProject writes nothing when any target exists', () => {
     const escapingProject = join(tmp, 'escaping-project');
     mkdir('.', escapingProject);
     symlinkSync(outside, join(escapingProject, '.tow'));
-    assert.throws(
-      () => setUpProject(escapingProject, home, null),
-      error => error instanceof ConfigError && /must stay inside the project/.test(error.message),
-    );
+    assert.throws(() => setUpProject(escapingProject, home, null), /\.tow is a link that leads out/);
+    const danglingProject = join(tmp, 'dangling-project');
+    mkdir('.', danglingProject);
+    symlinkSync(join(tmp, 'no-folder'), join(danglingProject, '.tow'));
+    assert.throws(() => setUpProject(danglingProject, home, null), /\.tow is a link to something that does not exist/);
     assert.deepEqual(readdirSync(outside), []);
   });
 });

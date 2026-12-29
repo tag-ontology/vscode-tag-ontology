@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { OVERLAY_FILES, collectDocuments, rewriteOverlayTags, type DocumentInfo } from '../src/host/documents.ts';
+import { OVERLAY_FILES, collectDocuments, planOverlayTags, planTagRewrite, type DocumentInfo } from '../src/host/documents.ts';
+
+/** Works the change out and writes it. */
+function rewriteOverlayTags(...args: Parameters<typeof planOverlayTags>): string[] {
+  const plan = planOverlayTags(...args);
+  plan.save();
+  return plan.paths;
+}
 
 interface TempWorkspace {
   root: string;
@@ -232,6 +239,48 @@ test('rewriteOverlayTags does not write through a link that leads out of the pro
       assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), ['a.md']);
       assert.equal(readFileSync(outside, 'utf8'), text);
       assert.deepEqual(JSON.parse(readFileSync(join(root, '.tow/documents.json'), 'utf8')), { 'a.md': { tags: ['x'] } });
+    } finally {
+      rmSync(outside);
+    }
+  });
+});
+
+test('planTagRewrite changes the text and the .tow/ tags of a document together, or neither', { skip: process.platform === 'win32' }, () => {
+  withTempWorkspace(({ root, note, json, writeText }) => {
+    const text = '---\ntags: [rag]\n---\nx\n', latin1 = Buffer.from(`${text}caf\xe9\n`, 'latin1');
+    const read = (path: string) => readFileSync(join(root, path), 'utf8'), tagsIn = (path: string) => (JSON.parse(read('.tow/documents.json')) as Record<string, { tags: string[] }>)[path]?.tags;
+    note('a.md', text);
+    note('only-tow.md', 'x');
+    writeFileSync(join(root, 'other.md'), latin1);
+    writeFileSync(join(root, 'closed.md'), text, { mode: 0o444 });
+    const outside = `${root}-outside.md`;
+    writeFileSync(outside, text);
+    symlinkSync(outside, join(root, 'link.md'));
+    const paths = ['a.md', 'only-tow.md', 'other.md', 'closed.md', 'link.md'];
+    json('.tow/documents.json', Object.fromEntries(paths.map(path => [path, { tags: ['rag'], sha256: '0' }])));
+    try {
+      const before = read('.tow/documents.json');
+      const plan = planTagRewrite(root, 'rag', 'new', paths);
+      assert.deepEqual([read('a.md'), read('.tow/documents.json')], [text, before], 'nothing is written yet');
+      assert.deepEqual([plan.left, plan.outside], [process.getuid?.() === 0 ? ['other.md'] : ['other.md', 'closed.md'], ['link.md']]);
+      assert.deepEqual(plan.save().slice(0, 2), ['a.md', 'only-tow.md'].slice(0, 2));
+      assert.equal(read('a.md'), text.replace('rag', 'new'));
+      assert.deepEqual(['a.md', 'only-tow.md', 'other.md', 'link.md'].map(tagsIn), [['new'], ['new'], ['rag'], ['rag']]);
+      assert.ok(readFileSync(join(root, 'other.md')).equals(latin1));
+      assert.equal(readFileSync(outside, 'utf8'), text);
+
+      // One of the two files can't be read: neither they nor the notes change.
+      const now = read('.tow/documents.json');
+      writeFileSync(join(root, '.tow/documents.local.json'), Buffer.from('{"a.md": {"tags": ["new"], "x": "\xe9"}}', 'latin1'));
+      assert.throws(() => planTagRewrite(root, 'new', 'rag', paths), /\.tow\/documents\.local\.json can't be read as UTF-8/);
+      assert.deepEqual([read('a.md'), read('.tow/documents.json')], [text.replace('rag', 'new'), now]);
+
+      // .tow/ can't be written at the last moment: the notes are put back.
+      writeText('.tow/documents.local.json', '{}');
+      const late = planTagRewrite(root, 'new', 'rag', ['a.md']);
+      rmSync(join(root, '.tow'), { recursive: true });
+      assert.throws(() => late.save());
+      assert.equal(read('a.md'), text.replace('rag', 'new'));
     } finally {
       rmSync(outside);
     }

@@ -1,15 +1,15 @@
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import * as vscode from 'vscode';
 import { Ontology, isWellFormed, type Change, type RawDictionary } from 'tag-ontology';
 import {
   FOCUS_MODES, TAG_SIZE_BASES, TAG_SIZE_MODES,
   choosePalette, deletePalette, editPalette, getLocale, paletteGroups, paletteSelection, PaletteValidationError,
-  resizePalette, resolveLocale, rewriteNoteTag, savePalette, setLocale, t, tPlural, type ViewSettings,
+  resizePalette, resolveLocale, savePalette, setLocale, t, tPlural, type ViewSettings,
 } from 'tag-ontology/view';
 import { importChanges, missingBroader, saveChanges } from './host/dictionary.ts';
-import { rewriteOverlayTags } from './host/documents.ts';
+import { planTagRewrite, type TagRewrite } from './host/documents.ts';
 import { ancestorsToExpand, coerceLayout, pruneExpanded, toggleExpandedList } from './host/graph-sync.ts';
 import { paletteUpdates } from './host/palettes.ts';
 import { ConfigError } from './host/project.ts';
@@ -17,7 +17,7 @@ import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
-import { isInsideReal, leadsOutMessage, readUtf8 } from './host/vault.ts';
+import { leadsOutMessage } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -25,47 +25,22 @@ import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessa
 const VAULT_SCHEME = 'tag-ontology-vault';
 const GRAPH_STATE_KEY = 'tagOntology.graphState';
 
-function rewriteProjectNotes(snapshot: Snapshot, from: string, to: string, paths: readonly string[]): number {
-  // A document can have its tags in its own text, in `.tow/`, or in both: count it once.
-  const updated = new Set<string>();
-  const left: string[] = [], outside: string[] = [];
-  try {
-    for (const path of rewriteOverlayTags(snapshot.root, from, to, paths)) updated.add(path);
-  } catch (error) {
-    // The notes and .tow/ change together or not at all.
-    showError(error);
-    return 0;
-  }
-  for (const rel of paths) {
-    const file = documentFile(snapshot, rel);
-    if (!file) continue;
-    // The note can have become a link since the last scan, which leaves links out.
-    if (!isInsideReal(snapshot.root, file)) {
-      outside.push(rel);
-      continue;
-    }
-    try {
-      // Strict: a note in another encoding would lose the characters that are not UTF-8.
-      const before = readUtf8(file);
-      const res = rewriteNoteTag(before, from, to);
-      if (res.changed) {
-        writeFileSync(file, res.text, 'utf8');
-        updated.add(rel);
-      }
-    } catch {
-      left.push(rel);
-    }
-  }
+/** The documents at `paths` that the last scan found; the webview can't name others. */
+function planNotes(snapshot: Snapshot, { from, to, paths }: { from: string; to: string; paths: readonly string[] }): TagRewrite {
+  return planTagRewrite(snapshot.root, from, to, paths.filter(path => documentFile(snapshot, path) !== null));
+}
+
+function rewriteNotes(snapshot: Snapshot, { left, outside, save }: TagRewrite, from: string, to: string): void {
+  const updated = save();
   if (outside.length > 0) {
-    showError(new Error(leadsOutMessage(outside)));
+    showError(new Error(leadsOutMessage(snapshot.root, outside.map(path => join(snapshot.root, path)))));
   }
-  if (updated.size > 0) {
-    void vscode.window.showInformationMessage(tPlural('sidebar.renameNotesUpdated', updated.size, { from, to }));
+  if (updated.length > 0) {
+    void vscode.window.showInformationMessage(tPlural('sidebar.renameNotesUpdated', updated.length, { from, to }));
   }
   if (left.length > 0) {
     void vscode.window.showWarningMessage(vt('vscode.notesLeft', { paths: left.join(', ') }));
   }
-  return updated.size;
 }
 
 /** Extension public API exposed from `activate` for integration and smoke tests. */
@@ -773,10 +748,22 @@ export function activate(context: vscode.ExtensionContext): Api {
           });
           return;
         }
+        // Checked before the dictionary is saved, so that the notes and .tow/ can follow it.
+        let rewrite: TagRewrite | undefined;
+        try {
+          rewrite = message.rewriteNotes && planNotes(project, message.rewriteNotes);
+        } catch (error) {
+          postMessage({ type: 'saved', result: { ok: false, reason: 'invalid', message: errorMessage(error) } });
+          return;
+        }
         const result = saveChanges(project.root, project.dictionary.file, [message.change], message.base);
         postMessage({ type: 'saved', result });
-        if (result.ok && message.rewriteNotes) {
-          rewriteProjectNotes(project, message.rewriteNotes.from, message.rewriteNotes.to, message.rewriteNotes.paths);
+        if (result.ok && rewrite && message.rewriteNotes) {
+          try {
+            rewriteNotes(project, rewrite, message.rewriteNotes.from, message.rewriteNotes.to);
+          } catch (error) {
+            showError(error);
+          }
         }
         if (result.ok && message.change.kind === 'edit' && message.change.tag !== message.change.draft.name) {
           const from = message.change.tag;
@@ -799,7 +786,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       }
       case 'rewrite-notes': {
         if (!project || shown !== 'project') return;
-        rewriteProjectNotes(project, message.from, message.to, message.paths);
+        rewriteNotes(project, planNotes(project, message), message.from, message.to);
         await reload();
         return;
       }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import type { RawDictionary } from 'tag-ontology';
 import type { Api } from '../../src/extension.ts';
 
 async function waitForWebviewReady(ready: Promise<void>, ms: number, message: string): Promise<void> {
@@ -178,7 +179,14 @@ export async function run(): Promise<void> {
     symlinkSync(join(away, 'tow'), tow, 'junction');
     try {
       const files = [join(tow, 'documents.json'), touched[2]!], before = files.map(file => readFileSync(file, 'utf8'));
-      await api.receive({ type: 'rewrite-notes', from: 'search', to: 'rag', paths });
+      await assert.rejects(api.receive({ type: 'rewrite-notes', from: 'search', to: 'rag', paths }), /\.tow is a link that leads out/);
+      // A rename stops before the dictionary is saved.
+      const dictionary = JSON.parse(readFileSync(touched[1]!, 'utf8')) as RawDictionary;
+      await api.receive({
+        type: 'save-change', change: { kind: 'edit', tag: 'search', draft: { ...draft, name: 'finding' } }, base: dictionary,
+        rewriteNotes: { from: 'search', to: 'finding', paths },
+      });
+      assert.deepEqual(JSON.parse(readFileSync(touched[1]!, 'utf8')), dictionary);
       assert.deepEqual(files.map(file => readFileSync(file, 'utf8')), before);
     } finally {
       unlinkSync(tow);

@@ -1,9 +1,10 @@
-import { existsSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Issue, RawDictionary } from 'tag-ontology';
 import { OverlayError, overlayIssues, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
+import { rewriteNoteTag } from 'tag-ontology/view';
 import { inDocs } from './project.ts';
-import { readUtf8, requireInside } from './vault.ts';
+import { errorMessage, isInsideReal, readUtf8, requireInside } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
 export interface DocumentInfo {
@@ -78,24 +79,38 @@ export function collectDocuments(
   return { documents, issues, errors };
 }
 
+/** A change of the tags in `.tow/` that is worked out and checked, but not written yet. */
+export interface OverlayPlan {
+  /** The documents whose tags change. */
+  paths: string[];
+  save: () => void;
+}
+
 /**
- * Replace the tag `from` with `to` in the overlay entries of `paths`, ignoring case and a leading `#`, and return the
- * paths that changed. Everything else in an entry stays. A file whose shape is wrong is left alone, as is a missing one.
+ * Work out replacing the tag `from` with `to` in the overlay entries of `paths`, ignoring case and a leading `#`.
+ * Everything else in an entry stays. A file whose shape is wrong is left alone, as is a missing one. Throws when a file
+ * can't be changed, before any is.
  */
-export function rewriteOverlayTags(root: string, from: string, to: string, paths: readonly string[]): string[] {
+export function planOverlayTags(root: string, from: string, to: string, paths: readonly string[]): OverlayPlan {
   const wanted = new Set(paths);
   const old = from.toLowerCase();
   const changed = new Set<string>();
+  const saves: Array<() => void> = [];
   for (const name of OVERLAY_FILES) {
     const file = join(root, name);
     if (!existsSync(file)) continue;
+    let text: string;
+    try {
+      text = readUtf8(file);
+    } catch (error) {
+      throw new Error(`Nothing was changed: ${name} can't be read as UTF-8 text (${errorMessage(error)}).`, { cause: error });
+    }
     try {
       readOverlay(root, [name]);
     } catch (error) {
       if (error instanceof OverlayError) continue;
       throw error;
     }
-    const text = readUtf8(file);
     const entries = JSON.parse(text) as Record<string, { tags: string[] }>;
     const here: string[] = [];
     for (const [key, entry] of Object.entries(entries)) {
@@ -113,11 +128,64 @@ export function rewriteOverlayTags(root: string, from: string, to: string, paths
       here.push(path);
     }
     if (here.length === 0) continue;
+    requireInside(root, dirname(file));
+    accessSync(dirname(file), constants.W_OK);
+    for (const path of here) changed.add(path);
     // The one-entry-per-line form that TOW writes too. A link is replaced, not followed: one that came with a project
     // could lead to a file outside it.
-    requireInside(root, dirname(file));
-    writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
-    for (const path of here) changed.add(path);
+    saves.push(() => { writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' }); });
   }
-  return [...changed];
+  return { paths: [...changed], save: () => { for (const save of saves) save(); } };
+}
+
+/** A change of one tag in documents: in their text, in `.tow/`, or in both. */
+export interface TagRewrite {
+  /** Documents that can't be read as UTF-8 or written, and those that a link leads out of the folder. Both keep all their tags. */
+  left: string[];
+  outside: string[];
+  /** Write it, and return the documents that changed. Puts the notes back and throws when `.tow/` can't be written. */
+  save: () => string[];
+}
+
+/** Work out changing `from` to `to` in the documents at `paths`, and check that it can be written, before anything is. */
+export function planTagRewrite(root: string, from: string, to: string, paths: readonly string[]): TagRewrite {
+  const left: string[] = [], outside: string[] = [], able: string[] = [];
+  const notes: Array<{ path: string; file: string; before: string; after: string }> = [];
+  for (const path of paths) {
+    const file = join(root, path);
+    // The note can have become a link since the last scan, which leaves links out.
+    if (!isInsideReal(root, file)) {
+      outside.push(path);
+      continue;
+    }
+    try {
+      // Strict: a note in another encoding would lose the characters that are not UTF-8.
+      const before = readUtf8(file), { changed, text } = rewriteNoteTag(before, from, to);
+      if (changed) {
+        accessSync(file, constants.W_OK);
+        notes.push({ path, file, before, after: text });
+      }
+      able.push(path);
+    } catch {
+      left.push(path);
+    }
+  }
+  const overlay = planOverlayTags(root, from, to, able);
+  return {
+    left, outside,
+    save: () => {
+      const written: typeof notes = [];
+      try {
+        for (const note of notes) {
+          writeFileSync(note.file, note.after, 'utf8');
+          written.push(note);
+        }
+        overlay.save();
+      } catch (error) {
+        for (const { file, before } of written) writeFileSync(file, before, 'utf8');
+        throw error;
+      }
+      return [...new Set([...notes.map(note => note.path), ...overlay.paths])];
+    },
+  };
 }

@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync 
 import { dirname, join, relative, sep } from 'node:path';
 import { createDictionary } from './dictionary.ts';
 import { ConfigError, DEFAULT_EXCLUDE } from './project.ts';
-import { errorMessage, isErrno, isRelativeTo, readUtf8, resolvePath, vaultLayout } from './vault.ts';
+import { errorMessage, isErrno, isRelativeTo, readUtf8, requireInside, resolvePath, vaultLayout } from './vault.ts';
 
 const GITIGNORE_LOCAL =
   '# Created by TOW: keeps .tow/ out of Git (local mode).\n' +
@@ -108,6 +108,7 @@ export function setUpProject(root: string, home: string, vault: string | null): 
   if (projectRoot === resolvePath(home)) {
     throw new ConfigError('project root must not be the home directory');
   }
+  requireInside(projectRoot, join(projectRoot, '.tow'));
 
   const configText = `${JSON.stringify({ kind: 'project', exclude: [...DEFAULT_EXCLUDE] }, null, 2)}\n`;
   const manualText = readVaultManual(vault);

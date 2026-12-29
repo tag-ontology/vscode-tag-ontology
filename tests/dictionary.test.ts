@@ -6,7 +6,7 @@ import test from 'node:test';
 import { draftOf, emptyDraft, serialize, type Change, type Draft, type RawDictionary } from 'tag-ontology';
 import { readDictionary } from 'tag-ontology/vault';
 import { createDictionary, dictionaryLocation, saveChanges } from '../src/host/dictionary.ts';
-import { rewriteOverlayTags } from '../src/host/documents.ts';
+import { planOverlayTags } from '../src/host/documents.ts';
 import { ensureDictionary } from '../src/host/setup.ts';
 import type { VaultConfig } from '../src/host/vault.ts';
 
@@ -24,6 +24,13 @@ const TOW_CONFIG: VaultConfig = {
   misc: '99_Etc',
   scope: 'para',
 };
+
+/** Works the change out and writes it. */
+function rewriteOverlayTags(...args: Parameters<typeof planOverlayTags>): string[] {
+  const plan = planOverlayTags(...args);
+  plan.save();
+  return plan.paths;
+}
 
 interface TempDictEnv {
   tmp: string;
@@ -399,7 +406,7 @@ test('nothing is written through a .tow/ that leads out of the folder', { skip: 
     mkdirSync(root);
     mkdirSync(outside);
     symlinkSync(outside, join(root, '.tow'));
-    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow: a link leads out of the opened folder/);
+    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow is a link that leads out of the opened folder/);
     assert.deepEqual(readdirSync(outside), []);
     const text = serialize({ a: { description: 'A', broader: [] } }), overlay = '{"a.md": {"tags": ["a"]}}';
     writeFileSync(join(outside, 'tag-dictionary.json'), text);

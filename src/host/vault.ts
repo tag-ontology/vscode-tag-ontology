@@ -114,8 +114,20 @@ export function isInsideReal(root: string, file: string): boolean {
   return isRelativeTo(resolvePath(file), resolvePath(root));
 }
 
-export function leadsOutMessage(paths: readonly string[]): string {
-  return `Nothing was written to ${paths.join(', ')}: a link leads out of the opened folder. Replace the link with a file or folder of its own.`;
+/** The first link on the way from `root` to `path`, or `path` itself: what the user has to replace. */
+function linkTo(root: string, path: string): string {
+  let at = root;
+  for (const part of relative(root, path).split(sep)) {
+    at = join(at, part);
+    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) break;
+  }
+  return relative(root, at);
+}
+
+/** Why nothing was written to `files`, which a link leads out of `root`. */
+export function leadsOutMessage(root: string, files: readonly string[]): string {
+  const names = files.map(file => relative(root, file)), links = [...new Set(files.map(file => linkTo(root, file)))];
+  return `Nothing was written to ${names.join(', ')}: ${links.join(', ')} is a link that leads out of the opened folder. Replace it with a file or folder of its own.`;
 }
 
 /**
@@ -123,7 +135,7 @@ export function leadsOutMessage(paths: readonly string[]): string {
  * hold a link, such as `.tow/` itself, that leads a write to any file of the user.
  */
 export function requireInside(root: string, folder: string): void {
-  if (!isInsideReal(root, folder)) throw new Error(leadsOutMessage([relative(root, folder)]));
+  if (!isInsideReal(root, folder)) throw new Error(leadsOutMessage(root, [folder]));
   for (let at = folder; at !== root && dirname(at) !== at; at = dirname(at)) requireTarget(root, at);
 }
 
