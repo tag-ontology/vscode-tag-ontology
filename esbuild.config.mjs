@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
 import { resolve } from 'node:path';
@@ -92,11 +92,13 @@ const graph = await build({
   splitting: true,
   target: 'es2022',
   minify: true,
-  banner: { js: notice },
+  banner: { js: '/* Third-party license notices: see NOTICE and dist/graph/graph.js. */' },
   plugins: [cspSafeGraphDeps],
   outdir: 'dist/graph',
   chunkNames: 'chunks/[name]-[hash]',
 });
+
+writeFileSync('dist/graph/graph.js', `${notice}\n${readFileSync('dist/graph/graph.js', 'utf8')}`, 'utf8');
 
 await build({
   ...common,

@@ -1,9 +1,19 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { compareIssues, isIncludedNote, validate, type Issue } from 'tag-ontology';
 import {
-  SettingsError, findVault, isSamePlace, readDictionary, readVaultSettings, type VaultLayout, type VaultSettings,
+  SettingsError,
+  findVault,
+  inDocs,
+  isSamePlace,
+  pathWithin,
+  plainPath,
+  readDictionary,
+  readVaultSettings,
+  realPlace,
+  type VaultLayout,
+  type VaultSettings,
 } from 'tag-ontology/vault';
 import { dictionaryLocation, type DictionaryLocation } from './dictionary.ts';
 import { collectDocuments, type DocumentInfo } from './documents.ts';
@@ -12,6 +22,12 @@ import { vaultExcludes } from './vault.ts';
 
 /** Whether a snapshot represents the opened project folder or its connected vault. */
 export type Source = 'project' | 'vault';
+
+/** Document scan scope used to keep file watching and vault reads consistent with `readSnapshot`. */
+export interface SnapshotScope {
+  exclude: string[];
+  docs: string[];
+}
 
 /** Complete read-only view of a project or vault folder sent to the webview. */
 export interface Snapshot {
@@ -25,6 +41,7 @@ export interface Snapshot {
   errors: string[];
   configured: boolean;
   vault: string | null;
+  scope?: SnapshotScope;
 }
 
 const WATCHED_FILES = new Set([
@@ -39,10 +56,26 @@ function toPosix(path: string): string {
   return path.replaceAll('\\', '/');
 }
 
+function globToRegExp(glob: string): RegExp {
+  return new RegExp(`^${glob
+    .replace(/^\.\//, '')
+    .replace(/\/$/, '')
+    .replace(/\*{3,}/g, '**')
+    .replace(/(?:\*\*\/)+\*\*/g, '**')
+    .replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g,
+      token => token === '**/' ? '(?:.*/)?' : token === '**' ? '.*' : token === '*' ? '[^/]*' : token === '?' ? '[^/]' : `\\${token}`)}$`);
+}
+
+function isExcluded(path: string, exclude: readonly string[]): boolean {
+  const patterns = [...new Set(exclude.flatMap(glob => [glob, glob.normalize('NFC')]))].map(globToRegExp);
+  const matches = (part: string): boolean => patterns.some(pattern => pattern.test(part) || pattern.test(part.normalize('NFC')));
+  return path.split('/').some((_, i, parts) => matches(parts.slice(0, i + 1).join('/')));
+}
+
 function resolveScope(root: string): {
   configured: boolean;
   config: VaultSettings | null;
-  scope: { exclude: string[]; docs: string[] };
+  scope: SnapshotScope;
   errors: string[];
 } {
   const errors: string[] = [];
@@ -157,7 +190,7 @@ export function readSnapshot(
   env: Readonly<Record<string, string | undefined>> = process.env,
   home: string = homedir(),
 ): Snapshot {
-  const realRoot = realpathSync(root);
+  const realRoot = realPlace(root);
   const { configured, config, scope, errors } = resolveScope(realRoot);
   const dict = readDictionarySnapshot(realRoot, config);
   const collected = collectDocuments(realRoot, scope);
@@ -175,22 +208,67 @@ export function readSnapshot(
     errors,
     configured,
     vault,
+    scope,
   };
 }
 
 /** Return whether a root-relative path is a file whose changes affect `snapshot`. */
 export function isWatched(path: string, snapshot: Snapshot): boolean {
   const relativePath = toPosix(path);
+  if (WATCHED_FILES.has(relativePath) || relativePath === toPosix(relative(snapshot.root, snapshot.dictionary.file))) {
+    return true;
+  }
+  if (!isIncludedNote(relativePath)) {
+    return false;
+  }
+  if (snapshot.scope) {
+    if (!inDocs(relativePath, snapshot.scope.docs)) return false;
+    if (isExcluded(relativePath, snapshot.scope.exclude)) return false;
+  }
+  return true;
+}
+
+/** Return whether a root-relative path could let a failed initial scan recover once created or fixed. */
+export function isWatchedWithoutSnapshot(path: string): boolean {
+  const relativePath = toPosix(path);
   return (
-    isIncludedNote(relativePath) ||
     WATCHED_FILES.has(relativePath) ||
-    relativePath === toPosix(relative(snapshot.root, snapshot.dictionary.file))
+    relativePath === '.tow/tag-dictionary.json' ||
+    relativePath === 'tow/tag-dictionary.json' ||
+    isIncludedNote(relativePath)
   );
 }
 
 /** Absolute file of a document listed in `snapshot`, or `null` for any path not in its `documents`. */
 export function documentFile(snapshot: Snapshot, path: string): string | null {
   return snapshot.documents.some(document => document.path === path) ? join(snapshot.root, path) : null;
+}
+
+/**
+ * Resolve `filePath` as a readable, in-scope regular note inside `vaultRoot`, or `null` if it escapes,
+ * is not a regular Markdown note, or lies outside the vault's configured scope (failing closed on unreadable settings).
+ */
+export function vaultNoteFile(vaultRoot: string, filePath: string, loadedVault?: Snapshot): string | null {
+  const rel = pathWithin(vaultRoot, filePath);
+  if (!rel || !isIncludedNote(rel)) {
+    return null;
+  }
+  const real = realPlace(filePath);
+  if (!(statSync(real, { throwIfNoEntry: false })?.isFile() ?? false)) {
+    return null;
+  }
+  const plainRel = plainPath(vaultRoot, rel);
+  if (loadedVault && isSamePlace(loadedVault.root, vaultRoot)) {
+    return loadedVault.documents.some(doc => doc.path === plainRel || doc.path === rel) ? real : null;
+  }
+  const { scope, errors } = resolveScope(realPlace(vaultRoot));
+  if (errors.length > 0) {
+    return null;
+  }
+  if (!inDocs(plainRel, scope.docs) || isExcluded(plainRel, scope.exclude)) {
+    return null;
+  }
+  return real;
 }
 
 /** Root-relative POSIX path of `file` when it is an included note inside `root`, otherwise `null`. */

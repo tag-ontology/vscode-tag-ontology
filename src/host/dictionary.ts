@@ -15,7 +15,7 @@ import {
 } from 'tag-ontology';
 import { createFile, findDictionary, readText, requireInside, requireTarget, shownPath, writeDictionary, type VaultSettings } from 'tag-ontology/vault';
 import { requireSettings } from './project.ts';
-import { errorMessage, isErrno } from './vault.ts';
+import { errorMessage, isErrno, isRecord } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
 export interface DictionaryLocation {
@@ -41,9 +41,7 @@ interface VaultEntry {
   facet?: string;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+const fold = (value: string): string => value.normalize('NFC').toLowerCase();
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
@@ -66,9 +64,9 @@ function vaultEntry(vault: RawDictionary, tag: string): VaultEntry | null {
 function indexProjectKeys(project: RawDictionary): Map<string, string> {
   const keys = new Map<string, string>();
   for (const key of Object.keys(project)) {
-    const lower = key.toLowerCase();
-    if (!keys.has(lower)) {
-      keys.set(lower, key);
+    const folded = fold(key);
+    if (!keys.has(folded)) {
+      keys.set(folded, key);
     }
   }
   return keys;
@@ -82,9 +80,9 @@ function indexProjectNames(project: RawDictionary, projectKeys: ReadonlyMap<stri
       continue;
     }
     for (const alias of stringList(value.aliases)) {
-      const lower = alias.toLowerCase();
-      if (!claimed.has(lower)) {
-        claimed.set(lower, key);
+      const folded = fold(alias);
+      if (!claimed.has(folded)) {
+        claimed.set(folded, key);
       }
     }
   }
@@ -104,7 +102,7 @@ function collectMissingBroader(
   const visited = new Set<string>();
   const visiting = new Set<string>([tag]);
   const visit = (name: string): void => {
-    if (visited.has(name) || visiting.has(name) || projectKeys.has(name.toLowerCase())) {
+    if (visited.has(name) || visiting.has(name) || projectKeys.has(fold(name))) {
       return;
     }
     const entry = vaultEntry(vault, name);
@@ -138,7 +136,7 @@ function resolveTargets(
   const resolved: string[] = [];
   const seen = new Set<string>();
   for (const target of targets) {
-    const mapped = allowedImported.has(target) ? target : projectKeys.get(target.toLowerCase());
+    const mapped = allowedImported.has(target) ? target : projectKeys.get(fold(target));
     if (mapped !== undefined && !seen.has(mapped)) {
       seen.add(mapped);
       resolved.push(mapped);
@@ -274,15 +272,15 @@ function collectImportEntries(
     }
     const candidates = [name, ...entry.aliases];
     for (const candidate of candidates) {
-      const holder = claimed.get(candidate.toLowerCase());
+      const holder = claimed.get(fold(candidate));
       if (holder !== undefined) {
         return importFailure(tag, name, `"${candidate}" is already a name of #${holder}, ignoring case.`);
       }
     }
     for (const candidate of candidates) {
-      const lower = candidate.toLowerCase();
-      if (!claimed.has(lower)) {
-        claimed.set(lower, name);
+      const folded = fold(candidate);
+      if (!claimed.has(folded)) {
+        claimed.set(folded, name);
       }
     }
     entries.push({ name, entry });

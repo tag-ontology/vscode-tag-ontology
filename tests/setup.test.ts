@@ -355,3 +355,19 @@ test('ensureDictionary only creates the dictionary when the project is configure
     assert.equal(readText('.tow/tag-dictionary.json'), '{\n}\n');
   });
 });
+
+test('setUpProject refuses a vault tags.md symlink that leads outside the vault', () => {
+  withTempSetupEnv(({ tmp, home, root, writeText }) => {
+    const vault = join(tmp, 'vault');
+    const secret = join(tmp, 'secret.md');
+    writeText('secret.md', '# Secret\n', tmp);
+    writeText('tow/config.json', JSON.stringify({ kind: 'vault' }), vault);
+    symlinkSync(secret, join(vault, 'tow/tags.md'));
+
+    assert.throws(
+      () => setUpProject(root, home, vault),
+      error => error instanceof SettingsError && /must stay inside the vault/.test(error.message),
+    );
+    assert.equal(existsSync(join(root, '.tow')), false);
+  });
+});

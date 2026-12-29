@@ -1,5 +1,5 @@
 import { changedFields, deletionPreview, draftOf, emptyDraft, normalizeName, type Ontology, type RawDictionary } from 'tag-ontology';
-import { TAKE_OUT, relativeTime, t, tPlural, type StringMessageKey, type ViewSettings } from 'tag-ontology/view';
+import { TAKE_OUT, getLocale, relativeTime, t, tPlural, type StringMessageKey, type ViewSettings } from 'tag-ontology/view';
 import { vt } from '../i18n.ts';
 import type { DatedNote, GraphMode, SaveResult, Snapshot, Source, WebviewMessage } from '../messages.ts';
 import { el } from './dom.ts';
@@ -7,8 +7,12 @@ import { deleteLines, nameProblem, savedOutcome, toChange, typed, type Mode } fr
 import { drawConfirm, drawForm } from './form.ts';
 import { START, current, dropTag, go, renameTag, step, type History, type PanelView } from './history.ts';
 import { buildIconSvg, iconButton, setButtonIcon, type IconName } from './icons.ts';
-import { checkSections, letterGroups, loadModel, navState, searchSuggestions, tagColor, type Button, type GraphButtonMode, type Loaded } from './model.ts';
+import { checkSections, letterGroups, loadModel, navState, searchSuggestions, tagColor, type Button, type CheckSections, type GraphButtonMode, type Loaded } from './model.ts';
 import { attachSuggest, isSubmitKey } from '@tag-ontology/ui/controls';
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const fold = (value: string): string => value.normalize('NFC').toLowerCase();
+const emptyGroups = (): Record<string, DatedNote[]> => Object.create(null) as Record<string, DatedNote[]>;
 
 /** `file` relative to `root` when it lies inside it. */
 const relativePath = (root: string, file: string) =>
@@ -30,16 +34,28 @@ export class Sidebar {
   private graphOpen = false;
   private graphMode?: GraphMode | undefined;
   private expanded = new Set<string>();
-  private explorerGroups: Record<string, DatedNote[]> = {};
+  private explorerGroups: Record<string, DatedNote[]> = emptyGroups();
   private groupState?: { key: string; query: string; checked: Set<string> } | undefined;
+  private cachedCheck?: { model: Ontology; snapshot: Snapshot; sections: CheckSections } | undefined;
+  private cachedHome?: {
+    model: Ontology;
+    snapshot: Snapshot;
+    locale: string;
+    vault: string | null;
+    creating: boolean;
+    error: string | undefined;
+    customColors: boolean;
+    hierarchyColors: boolean;
+    paletteKey: string;
+    tagColor: string;
+    tagListStyle: string;
+  } | undefined;
   private lastGraphIcon?: IconName;
   private mode?: Mode | undefined;
   // A save or delete the host has not answered yet.
   private pending?: { kind: 'save'; from: string; to: string; then?: () => void } | { kind: 'delete'; tag: string; parent?: string } | undefined;
   // Why the last save did not go through, shown in the form.
   private formNotice?: string | undefined;
-  // What the unsaved-changes prompt's Save goes on to, once the saved dictionary is back: a form it opens starts from that.
-  private afterReload?: (() => void) | undefined;
   private readonly switcher: HTMLElement;
   private readonly readOnly: HTMLElement;
   private readonly nav: Record<'back' | 'forward' | 'home' | 'check' | 'add' | 'edit' | 'graph', HTMLButtonElement>;
@@ -113,8 +129,10 @@ export class Sidebar {
     if (loaded.key !== this.loaded?.key) {
       this.history = START;
       this.closedDetails.clear();
-      this.explorerGroups = {};
+      this.explorerGroups = emptyGroups();
       this.groupState = undefined;
+      this.cachedCheck = undefined;
+      this.cachedHome = undefined;
       this.setNotice();
     }
     this.loaded = loaded;
@@ -126,9 +144,6 @@ export class Sidebar {
     // An open form is never rebuilt by a refresh: that would drop what is being typed.
     if (this.mode) { this.drawSwitch(snapshot.source); this.syncNav(snapshot.source, loaded); return; }
     this.render();
-    const then = this.afterReload;
-    this.afterReload = undefined;
-    then?.();
   }
 
   setGraphStatus(open: boolean, expanded: string[], mode?: GraphMode): void {
@@ -159,6 +174,7 @@ export class Sidebar {
   }
 
   showGroupFromGraph(tag: string, notes: DatedNote[]): void {
+    if (FORBIDDEN_KEYS.has(tag)) return;
     this.leave(() => {
       this.explorerGroups[tag] = notes;
       this.history = go(this.history, { kind: 'group', tag });
@@ -169,7 +185,11 @@ export class Sidebar {
   }
 
   updateGroups(groups: Record<string, DatedNote[]>): void {
-    this.explorerGroups = groups;
+    const next = emptyGroups();
+    for (const key of Object.keys(groups)) {
+      if (!FORBIDDEN_KEYS.has(key)) next[key] = groups[key]!;
+    }
+    this.explorerGroups = next;
     if (!this.mode && current(this.history).kind === 'group') {
       this.render();
     }
@@ -214,7 +234,8 @@ export class Sidebar {
     this.render();
     const view = current(this.history);
     this.post({ type: 'select-tag', tag: view.kind === 'tag' ? view.tag : null });
-    if (pending.kind === 'save') this.afterReload = pending.then;
+    // Host awaits reload() before posting 'saved', so this.loaded already reflects the saved dictionary.
+    if (pending.kind === 'save') pending.then?.();
   }
 
   // Forms start from the last dictionary that loaded, and never over the vault, a missing file or a broken one.
@@ -228,8 +249,6 @@ export class Sidebar {
   private startNew(initialName?: string) {
     const base = this.formBase();
     if (!base) return;
-    // A continuation queued by an earlier prompt never outlives a new form.
-    this.afterReload = undefined;
     const draft = emptyDraft();
     if (initialName) draft.name = normalizeName(initialName);
     this.mode = { kind: 'new', base, draft };
@@ -240,8 +259,6 @@ export class Sidebar {
   private startEdit() {
     const view = current(this.history), base = this.formBase();
     if (view.kind !== 'tag' || !base || !Object.hasOwn(base, view.tag)) return;
-    // A continuation queued by an earlier prompt never outlives a new form.
-    this.afterReload = undefined;
     this.mode = { kind: 'edit', tag: view.tag, base, draft: draftOf(base, view.tag) };
     this.formNotice = undefined;
     this.drawForm();
@@ -252,8 +269,6 @@ export class Sidebar {
   private leave(next: () => void): void {
     // A save or delete that is writing can't be called off, and it moves the sidebar itself when it ends.
     if (this.pending) return;
-    // A continuation still waiting for a reload that never came must not fire on a later snapshot.
-    this.afterReload = undefined;
     const mode = this.mode, changes = mode?.kind === 'edit' ? changedFields(mode.base, mode.tag, typed(mode)) : 0;
     if (mode?.kind !== 'edit' || !changes) { this.closeForm(); next(); return; }
     drawConfirm(this.panel, tPlural('sidebar.unsavedModalTitle', changes, { tag: mode.tag }), [], [
@@ -287,7 +302,7 @@ export class Sidebar {
     this.pending = { kind: 'save', from: tag, to: name, ...then && { then } };
     this.formNotice = undefined;
     this.drawForm(false);
-    const renamePaths = mode.kind === 'edit' && mode.updateNotes && name.toLowerCase() !== tag.toLowerCase()
+    const renamePaths = mode.kind === 'edit' && mode.updateNotes && fold(name) !== fold(tag)
       ? [...(this.loaded?.model?.notesFor(tag, false) ?? [])] : [];
     this.post({
       type: 'save-change',
@@ -321,6 +336,7 @@ export class Sidebar {
     const mode = this.mode, model = this.loaded?.model, settings = this.settings, snapshot = this.snapshot;
     if (!mode || !model || !settings || !snapshot || !this.loaded) return;
     this.panelKey = undefined;
+    this.cachedHome = undefined;
     this.panel.replaceChildren();
     this.syncNav(snapshot.source, this.loaded);
     drawForm(this.panel, {
@@ -462,7 +478,27 @@ export class Sidebar {
       : view.kind === 'group' && hasGroup(view.tag) ? `group:${view.tag}`
       : 'home';
     const scrollTop = panel.scrollTop, sameView = key === this.panelKey;
+    if (key === 'home' && sameView && model && !loaded.missing && this.cachedHome) {
+      const c = this.cachedHome;
+      const paletteKey = settings.hierarchyPalette.join(',');
+      if (
+        c.model === model &&
+        c.snapshot === snapshot &&
+        c.locale === getLocale() &&
+        c.vault === this.vault &&
+        c.creating === this.creating &&
+        c.error === loaded.error &&
+        c.customColors === settings.customColors &&
+        c.hierarchyColors === settings.hierarchyColors &&
+        c.paletteKey === paletteKey &&
+        c.tagColor === settings.tagColor &&
+        c.tagListStyle === settings.tagListStyle
+      ) {
+        return;
+      }
+    }
     this.panelKey = key;
+    this.cachedHome = undefined;
     panel.replaceChildren();
     if (loaded.missing) this.notFound(snapshot);
     else {
@@ -480,6 +516,19 @@ export class Sidebar {
         } else {
           this.groupState = undefined;
           this.home(snapshot, model);
+          this.cachedHome = {
+            model,
+            snapshot,
+            locale: getLocale(),
+            vault: this.vault,
+            creating: this.creating,
+            error: loaded.error,
+            customColors: settings.customColors,
+            hierarchyColors: settings.hierarchyColors,
+            paletteKey: settings.hierarchyPalette.join(','),
+            tagColor: settings.tagColor,
+            tagListStyle: settings.tagListStyle,
+          };
         }
       }
     }
@@ -614,9 +663,9 @@ export class Sidebar {
     const nameOf = (path: string) => path.split('/').at(-1)!.replace(/\.md$/, '');
     const draw = () => {
       list.replaceChildren();
-      const query = filter.value.trim().toLowerCase();
+      const query = fold(filter.value.trim());
       rows = notes
-        .filter(note => nameOf(note.path).toLowerCase().includes(query))
+        .filter(note => fold(nameOf(note.path)).includes(query))
         .map(note => {
           const item = el(list, 'li');
           const label = el(item, 'label');
@@ -650,7 +699,14 @@ export class Sidebar {
   }
 
   private inventory(snapshot: Snapshot, model: Ontology) {
-    const panel = this.panel, sections = checkSections(model, snapshot);
+    const panel = this.panel;
+    let sections: CheckSections;
+    if (this.cachedCheck?.model === model && this.cachedCheck.snapshot === snapshot) {
+      sections = this.cachedCheck.sections;
+    } else {
+      sections = checkSections(model, snapshot);
+      this.cachedCheck = { model, snapshot, sections };
+    }
     if (sections.problems.length) {
       const list = el(this.details(panel, 'problems', vt('vscode.problemsHeading', { count: sections.problems.length })), 'ul');
       for (const issue of sections.problems) {

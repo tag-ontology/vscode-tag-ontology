@@ -2,7 +2,7 @@ import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:
 import { dirname, join, sep } from 'node:path';
 import type { Change, Issue, RawDictionary } from 'tag-ontology';
 import {
-  OVERLAY_FILES, OverlayError, WriteError, inDocs, isInside, noteWrite, overlayIssues, planOverlayRename, readDictionary, readOverlay, readText, replaceFile, resolveLink, scan, shownPath, writeAll,
+  OVERLAY_FILES, OverlayError, WriteError, createLinkResolver, inDocs, isInside, noteWrite, overlayIssues, planOverlayRename, readDictionary, readOverlay, readText, replaceFile, scan, shownPath, writeAll, type LinkResolver,
 } from 'tag-ontology/vault';
 import { rewriteNoteTag } from 'tag-ontology/view';
 import { saveChanges, type SaveResult } from './dictionary.ts';
@@ -32,11 +32,11 @@ function readExistingOverlay(root: string): { overlay: Map<string, string[]>; er
   }
 }
 
-function resolveDocumentLinks(collectedPaths: readonly string[], from: string, targets: readonly string[]): string[] {
+function resolveDocumentLinks(resolver: LinkResolver, from: string, targets: readonly string[]): string[] {
   const resolved: string[] = [];
   const seen = new Set<string>();
   for (const target of targets) {
-    const hit = resolveLink(collectedPaths, from, target);
+    const hit = resolver.resolve(from, target);
     if (hit !== null && !seen.has(hit)) {
       seen.add(hit);
       resolved.push(hit);
@@ -64,12 +64,13 @@ export function collectDocuments(
   const scanned = scan(root, { exclude: [...scope.exclude] });
   const notes = scanned.notes.filter(note => inDocs(note.path, scope.docs));
   const collectedPaths = notes.map(note => note.path);
+  const resolver = createLinkResolver(collectedPaths);
   const { overlay, errors } = readExistingOverlay(root);
 
   const documents = notes.map(note => ({
     path: note.path,
     tags: [...new Set([...note.tags, ...note.bodyTags, ...(overlay.get(note.path) ?? [])])],
-    links: resolveDocumentLinks(collectedPaths, note.path, note.links),
+    links: resolveDocumentLinks(resolver, note.path, note.links),
     mtime: fileMtime(join(root, note.path)),
   }));
 
