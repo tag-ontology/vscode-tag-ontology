@@ -5,10 +5,16 @@
   "icon": "media/icon.png",
   "description": "Link your tags the way you link notes, with parents, children, and related tags. Explore your tag hierarchy in interactive 2D and 3D graph views with tree layouts.",
   "author": "NamhyeonKo",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Tag Ontology reads workspace Markdown notes, runs Git checks, and writes .tow/ metadata."
+    }
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tag-ontology/vscode-tag-ontology.git"
@@ -374,7 +380,7 @@
     "typescript-eslint": "8.72.0"
   },
   "dependencies": {
-    "@tag-ontology/ui": "0.1.8",
-    "tag-ontology": "0.9.1"
+    "@tag-ontology/ui": "0.2.0",
+    "tag-ontology": "0.10.0"
   }
 }

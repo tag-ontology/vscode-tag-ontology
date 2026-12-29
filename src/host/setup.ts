@@ -88,6 +88,9 @@ function readVaultManual(vault: string | null): string | null {
     return null;
   }
   const manualPath = join(vault, manualFolder, 'tags.md');
+  if (!isInside(vault, manualPath)) {
+    throw new SettingsError(`vault tag manual must stay inside the vault: ${manualPath}`);
+  }
   try {
     return readText(manualPath);
   } catch (error) {

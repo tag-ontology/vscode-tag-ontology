@@ -293,3 +293,29 @@ test('imported changes save through the normal pipeline', () => {
     });
   });
 });
+
+test('missingBroader and importChanges match NFC and NFD forms consistently', () => {
+  const nfc = '인공지능';
+  const nfd = nfc.normalize('NFD');
+  const krVault: RawDictionary = {
+    [nfd]: { description: 'AI', broader: [] },
+    search: { description: 'Search', broader: [nfd], aliases: ['검색'.normalize('NFD')] },
+  };
+  const projectWithNfc: RawDictionary = {
+    [nfc]: { description: 'AI', broader: [] },
+  };
+  assert.deepEqual(missingBroader(projectWithNfc, krVault, 'search'), []);
+  const linked = importChanges(projectWithNfc, krVault, 'search', true);
+  assert.equal(linked.ok, true);
+  assert.equal(linked.changes[0]?.kind, 'add');
+  assert.deepEqual(linked.changes[0].draft.parents, [nfc]);
+
+  const aliasClash = importChanges({ other: { description: 'Other', aliases: ['검색'], broader: [] } }, krVault, 'search', false);
+  assert.equal(aliasClash.ok, false);
+  assert.match(aliasClash.message.normalize('NFC'), /검색/);
+  assert.match(aliasClash.message, /#other/);
+
+  const keyClash = importChanges(projectWithNfc, krVault, nfd, false);
+  assert.equal(keyClash.ok, false);
+  assert.match(keyClash.message.normalize('NFC'), new RegExp(nfc));
+});

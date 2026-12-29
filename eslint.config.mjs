@@ -24,7 +24,7 @@ export default defineConfig([
       '@typescript-eslint/no-floating-promises': ['error', { allowForKnownSafeCalls: [{ from: 'package', package: 'node', name: 'test' }] }],
     },
   },
-  // host stays testable without VS Code: only src/extension.ts talks to the editor.
+  // host stays testable without VS Code: only top-level src/*.ts modules talk to the editor.
   {
     files: ['src/host/**/*.ts', 'src/messages.ts'],
     rules: { 'no-restricted-imports': ['error', { paths: ['vscode'] }] },

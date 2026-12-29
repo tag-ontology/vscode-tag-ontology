@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { DEFAULT_VIEW_SETTINGS } from 'tag-ontology/view';
 import type { HostMessage, WebviewMessage } from '../src/messages.ts';
-import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot } from '../src/host/snapshot.ts';
+import { documentFile, isWatched, isWatchedWithoutSnapshot, noteInRoot, readSnapshot, vaultNoteFile, type Snapshot } from '../src/host/snapshot.ts';
 
 interface TempWorkspace {
   tmp: string;
@@ -325,4 +325,71 @@ test('documentFile resolves only listed documents', () => {
 test('noteInRoot refuses paths outside the root', () => {
   assert.equal(noteInRoot('/v', '/v/notes/a.md'), 'notes/a.md');
   for (const bad of ['/v/../x.md', '/other/a.md', '/v/.obsidian/a.md', '/v/notes/a.txt', '/v']) assert.equal(noteInRoot('/v', bad), null, bad);
+});
+
+test('isWatched respects project scope excludes/docs and isWatchedWithoutSnapshot allows recovery', () => {
+  withTempWorkspace(({ root, home, writeJson, writeText }) => {
+    const plain = readSnapshot(root, 'project', {}, home);
+    assert.equal(isWatched('README.md', plain), true);
+    assert.equal(isWatched('node_modules/pkg/README.md', plain), false);
+    assert.equal(isWatched('dist/bundle.md', plain), false);
+    assert.equal(isWatched('.tow/config.json', plain), true);
+
+    writeJson('.tow/config.json', { kind: 'project', docs: ['docs'], exclude: ['docs/private'] });
+    writeText('docs/keep.md', '# Keep\n');
+    const scoped = readSnapshot(root, 'project', {}, home);
+    assert.equal(isWatched('docs/keep.md', scoped), true);
+    assert.equal(isWatched('docs/private/secret.md', scoped), false);
+    assert.equal(isWatched('outside.md', scoped), false);
+    assert.equal(isWatched('.tow/tag-dictionary.json', scoped), true);
+    assert.equal(isWatched('.tow/config.json', scoped), true);
+
+    assert.equal(isWatchedWithoutSnapshot('.tow/config.json'), true);
+    assert.equal(isWatchedWithoutSnapshot('.tow/tag-dictionary.json'), true);
+    assert.equal(isWatchedWithoutSnapshot('tow/tag-dictionary.json'), true);
+    assert.equal(isWatchedWithoutSnapshot('README.md'), true);
+    assert.equal(isWatchedWithoutSnapshot('package.json'), false);
+  });
+});
+
+test('vaultNoteFile enforces vault boundary, regular file check, scope, and fails closed on broken settings', () => {
+  withTempWorkspace(({ tmp, home, writeJson, writeText, mkdir }) => {
+    const vault = join(tmp, 'vault');
+    const outside = join(tmp, 'outside.md');
+    writeText('outside.md', '# Outside\n', tmp);
+    writeJson('tow/config.json', { kind: 'vault', scope: 'para' }, vault);
+    writeText('tow/tags.md', '# Manual\n', vault);
+    writeText('tow/secret.md', '# Secret\n', vault);
+    writeText('01_Projects/note.md', '# Note\n', vault);
+    writeText('01_Projects/한글.md', '# Korean\n', vault);
+    writeText('loose.md', '# Loose\n', vault);
+    mkdir('01_Projects/folder.md', vault);
+    symlinkSync(outside, join(vault, '01_Projects/escape.md'));
+    symlinkSync(join(vault, 'tow/secret.md'), join(vault, '01_Projects/to-secret.md'));
+
+    const loaded = readSnapshot(vault, 'vault', {}, home);
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/note.md'), loaded), join(vault, '01_Projects/note.md'));
+    const nfcPath = join(vault, '01_Projects/한글.md');
+    const nfdPath = join(vault, '01_Projects/한글.md'.normalize('NFD'));
+    assert.equal(vaultNoteFile(vault, nfcPath, loaded), nfcPath);
+    if (existsSync(nfdPath)) {
+      assert.equal(vaultNoteFile(vault, nfdPath, loaded)?.normalize('NFC'), nfcPath);
+    } else {
+      assert.equal(vaultNoteFile(vault, nfdPath, loaded), null);
+    }
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/escape.md'), loaded), null);
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/folder.md'), loaded), null);
+    assert.equal(vaultNoteFile(vault, join(vault, 'tow/tags.md'), loaded), null);
+    assert.equal(vaultNoteFile(vault, join(vault, 'loose.md'), loaded), null);
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/to-secret.md'), loaded), null);
+
+    // Without loadedVault, scope is still checked directly.
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/note.md')), join(vault, '01_Projects/note.md'));
+    assert.equal(vaultNoteFile(vault, join(vault, 'loose.md')), null);
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/to-secret.md')), null);
+
+    // Broken vault config fails closed.
+    writeText('tow/config.json', '{', vault);
+    assert.equal(vaultNoteFile(vault, join(vault, '01_Projects/note.md')), null);
+  });
 });

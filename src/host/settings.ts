@@ -1,5 +1,6 @@
 import {
   FOCUS_MODES,
+  PALETTE_PRESETS,
   TAG_SIZE_BASES,
   TAG_SIZE_MODES,
   sanitizeViewSettings,
@@ -54,5 +55,19 @@ export function settingUpdates(patch: GraphSettingsPatch): Record<string, unknow
   if (patch.focusMode !== undefined && FOCUS_MODES.includes(patch.focusMode)) {
     updates.focusMode = patch.focusMode;
   }
+  return updates;
+}
+
+/**
+ * Map a core palette change onto `tagOntology.*` keys (the part after `tagOntology.`).
+ * 'custom' and 'saved:…' selections are not written: readSettings derives them from the colors.
+ */
+export function paletteUpdates(change: Partial<ViewSettings>): Record<string, unknown> {
+  const updates: Record<string, unknown> = {};
+  if (change.hierarchyPalettePreset !== undefined && Object.hasOwn(PALETTE_PRESETS, change.hierarchyPalettePreset)) {
+    updates['colors.palette'] = change.hierarchyPalettePreset;
+  }
+  if (change.hierarchyPalette) updates['colors.levelColors'] = change.hierarchyPalette;
+  if (change.savedHierarchyPalettes) updates['colors.savedPalettes'] = change.savedHierarchyPalettes;
   return updates;
 }

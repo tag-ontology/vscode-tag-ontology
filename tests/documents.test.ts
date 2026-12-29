@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { draftOf } from 'tag-ontology';
-import { OVERLAY_FILES, leadsOutMessage, planOverlayRename } from 'tag-ontology/vault';
+import { LinkError, OVERLAY_FILES, leadsOutMessage, planOverlayRename } from 'tag-ontology/vault';
 import { saveChanges } from '../src/host/dictionary.ts';
 import { ensureDictionary } from '../src/host/setup.ts';
 import { readSnapshot } from '../src/host/snapshot.ts';
@@ -241,10 +241,11 @@ test('rewriteOverlayTags does not write through a link that leads out of the pro
     writeFileSync(outside, text);
     try {
       mkdir('.tow');
-      symlinkSync(outside, join(root, '.tow/documents.json'));
-      assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), ['a.md']);
+      const linkPath = join(root, '.tow/documents.json');
+      symlinkSync(outside, linkPath);
+      assert.throws(() => rewriteOverlayTags(root, 'rag', 'x', ['a.md']), error => error instanceof LinkError && /symbolic link/.test(error.message));
       assert.equal(readFileSync(outside, 'utf8'), text);
-      assert.deepEqual(JSON.parse(readFileSync(join(root, '.tow/documents.json'), 'utf8')), { 'a.md': { tags: ['x'] } });
+      assert.equal(fs.lstatSync(linkPath).isSymbolicLink(), true);
     } finally {
       rmSync(outside);
     }
