@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { draftOf, emptyDraft, serialize, type Change, type Draft, type RawDictionary } from 'tag-ontology';
 import { readDictionary } from 'tag-ontology/vault';
 import { createDictionary, dictionaryLocation, saveChanges } from '../src/host/dictionary.ts';
+import { rewriteOverlayTags } from '../src/host/documents.ts';
+import { ensureDictionary } from '../src/host/setup.ts';
 import type { VaultConfig } from '../src/host/vault.ts';
 
 const TOW_CONFIG: VaultConfig = {
@@ -183,16 +185,16 @@ test('dictionaryLocation uses the vault tagDictionary in a vault', () => {
 test('createDictionary writes an empty dictionary and never overwrites', () => {
   withTempDictEnv(({ tmp, root, readText }) => {
     const target = join(root, '.tow/tag-dictionary.json');
-    createDictionary(target);
+    createDictionary(root, target);
     assert.equal(readText('.tow/tag-dictionary.json'), '{\n}\n');
     assert.throws(() => {
-      createDictionary(target);
+      createDictionary(root, target);
     }, { code: 'EEXIST' });
 
     const brokenLink = join(root, 'broken.json');
     symlinkSync(join(tmp, 'does-not-exist.json'), brokenLink);
     assert.throws(() => {
-      createDictionary(brokenLink);
+      createDictionary(root, brokenLink);
     }, { code: 'EEXIST' });
   });
 });
@@ -201,7 +203,7 @@ test('saveChanges writes the change and returns the new hash', () => {
   withTempDictEnv(({ file, writeDict }) => {
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     writeDict(base);
-    const result = saveChanges(file, [add('b', ['a'])], base);
+    const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, true);
     assert.equal(result.hash, readDictionary(file).hash);
     assert.deepEqual((readDictionary(file).raw as RawDictionary).b?.broader, ['a']);
@@ -211,7 +213,7 @@ test('saveChanges writes the change and returns the new hash', () => {
 test('saveChanges applies several changes in order', () => {
   withTempDictEnv(({ file, writeDict }) => {
     writeDict({});
-    const result = saveChanges(file, [add('p', []), add('c', ['p'])], {});
+    const result = saveChanges(dirname(file), file, [add('p', []), add('c', ['p'])], {});
     assert.equal(result.ok, true);
     const saved = readDictionary(file).raw as RawDictionary;
     assert.deepEqual(saved.p?.broader, []);
@@ -226,7 +228,7 @@ test('saveChanges merges non-conflicting external edits', () => {
       a: { description: 'A', broader: [] },
       other: { description: 'Added elsewhere', broader: [] },
     });
-    const result = saveChanges(file, [add('b', ['a'])], base);
+    const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, true);
     const saved = readDictionary(file).raw as RawDictionary;
     assert.equal(saved.other?.description, 'Added elsewhere');
@@ -239,7 +241,7 @@ test('saveChanges refuses a conflicting change and leaves the file unchanged', (
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     writeDict({ a: { description: 'changed elsewhere', broader: [] } });
     const before = readFileSync(file);
-    assert.deepEqual(saveChanges(file, [edit('a', { description: 'mine' }, base)], base), {
+    assert.deepEqual(saveChanges(dirname(file), file, [edit('a', { description: 'mine' }, base)], base), {
       ok: false,
       reason: 'conflict',
       tags: ['a'],
@@ -251,7 +253,7 @@ test('saveChanges refuses a conflicting change and leaves the file unchanged', (
       child: { description: 'Child', broader: ['a'] },
     });
     const beforeDelete = readFileSync(file);
-    assert.deepEqual(saveChanges(file, [remove('a')], base), {
+    assert.deepEqual(saveChanges(dirname(file), file, [remove('a')], base), {
       ok: false,
       reason: 'conflict',
       tags: ['child'],
@@ -265,7 +267,7 @@ test('saveChanges rolls back earlier in-memory changes when a later change confl
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     writeDict({ a: { description: 'changed elsewhere', broader: [] } });
     const before = readFileSync(file);
-    const result = saveChanges(file, [add('fresh', []), edit('a', { description: 'mine' }, base)], base);
+    const result = saveChanges(dirname(file), file, [add('fresh', []), edit('a', { description: 'mine' }, base)], base);
     assert.deepEqual(result, { ok: false, reason: 'conflict', tags: ['a'] });
     assert.deepEqual(readFileSync(file), before);
   });
@@ -279,13 +281,13 @@ test('saveChanges refuses a result that is not a valid dictionary', () => {
     };
     writeDict(base);
     const before = readFileSync(file);
-    const result = saveChanges(file, [edit('a', { parents: ['b'] }, base)], base);
+    const result = saveChanges(dirname(file), file, [edit('a', { parents: ['b'] }, base)], base);
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'invalid');
     assert.ok(result.message.length > 0);
     assert.deepEqual(readFileSync(file), before);
 
-    const selfRef = saveChanges(file, [edit('a', { parents: ['a'] }, base)], base);
+    const selfRef = saveChanges(dirname(file), file, [edit('a', { parents: ['a'] }, base)], base);
     assert.equal(selfRef.ok, false);
     assert.equal(selfRef.reason, 'invalid');
     assert.deepEqual(readFileSync(file), before);
@@ -298,7 +300,7 @@ test('saveChanges repairs a well-formed file whose existing error is fixed by th
       a: { description: 'A', broader: ['missing'] },
     };
     writeDict(broken);
-    const result = saveChanges(file, [edit('a', { parents: [] }, broken)], broken);
+    const result = saveChanges(dirname(file), file, [edit('a', { parents: [] }, broken)], broken);
     assert.equal(result.ok, true);
     assert.deepEqual((readDictionary(file).raw as RawDictionary).a?.broader, []);
   });
@@ -307,31 +309,31 @@ test('saveChanges repairs a well-formed file whose existing error is fixed by th
 test('saveChanges refuses a file that is not JSON, not well-formed, unreadable, or invalid UTF-8', () => {
   withTempDictEnv(({ file, writeText, writeBytes, mkdir }) => {
     writeText(file, '{');
-    const badJson = saveChanges(file, [add('x', [])], {});
+    const badJson = saveChanges(dirname(file), file, [add('x', [])], {});
     assert.equal(badJson.ok, false);
     assert.equal(badJson.reason, 'invalid');
     assert.equal(readFileSync(file, 'utf8'), '{');
 
     writeText(file, '[]');
-    const notObject = saveChanges(file, [add('x', [])], {});
+    const notObject = saveChanges(dirname(file), file, [add('x', [])], {});
     assert.equal(notObject.ok, false);
     assert.equal(notObject.reason, 'invalid');
     assert.equal(readFileSync(file, 'utf8'), '[]');
 
     writeText(file, '{"a": {"description": "A", "broader": "not-an-array"}}\n');
-    const badShape = saveChanges(file, [add('x', [])], {});
+    const badShape = saveChanges(dirname(file), file, [add('x', [])], {});
     assert.equal(badShape.ok, false);
     assert.equal(badShape.reason, 'invalid');
 
     const badUtf8 = Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0xff, 0x7d]);
     writeBytes(file, badUtf8);
-    const utf8Result = saveChanges(file, [add('x', [])], {});
+    const utf8Result = saveChanges(dirname(file), file, [add('x', [])], {});
     assert.equal(utf8Result.ok, false);
     assert.equal(utf8Result.reason, 'invalid');
     assert.deepEqual(readFileSync(file), badUtf8);
 
     mkdir('.tow/dir-not-file.json');
-    const dirResult = saveChanges(join(dirname(file), 'dir-not-file.json'), [add('x', [])], {});
+    const dirResult = saveChanges(dirname(file), join(dirname(file), 'dir-not-file.json'), [add('x', [])], {});
     assert.equal(dirResult.ok, false);
     assert.equal(dirResult.reason, 'invalid');
   });
@@ -344,7 +346,7 @@ test('saveChanges answers a failed write instead of throwing', () => {
     const file = join(root, `${'a'.repeat(230)}.json`);
     writeDict(base, file);
     const before = readFileSync(file, 'utf8');
-    const result = saveChanges(file, [add('b', ['a'])], base);
+    const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'invalid');
     assert.match(result.message, /ENAMETOOLONG/);
@@ -356,7 +358,7 @@ test('saveChanges keeps CRLF line endings', () => {
   withTempDictEnv(({ file, writeText }) => {
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     writeText(file, serialize(base).replace(/\n/g, '\r\n'));
-    const result = saveChanges(file, [add('b', ['a'])], base);
+    const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, true);
     const text = readFileSync(file, 'utf8');
     assert.match(text, /\r\n/);
@@ -369,7 +371,7 @@ test('saveChanges preserves LF line endings', () => {
   withTempDictEnv(({ file, writeDict }) => {
     const base: RawDictionary = { a: { description: 'A', broader: [] } };
     writeDict(base);
-    const result = saveChanges(file, [add('b', ['a'])], base);
+    const result = saveChanges(dirname(file), file, [add('b', ['a'])], base);
     assert.equal(result.ok, true);
     const text = readFileSync(file, 'utf8');
     assert.doesNotMatch(text, /\r\n/);
@@ -379,9 +381,46 @@ test('saveChanges preserves LF line endings', () => {
 
 test('saveChanges reports a missing file', () => {
   withTempDictEnv(({ root }) => {
-    assert.deepEqual(saveChanges(join(root, 'none.json'), [add('x', [])], {}), {
+    assert.deepEqual(saveChanges(root, join(root, 'none.json'), [add('x', [])], {}), {
       ok: false,
       reason: 'missing',
     });
   });
+});
+
+test('nothing is written through a .tow/ that leads out of the folder', { skip: process.platform === 'win32' }, () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  try {
+    const root = join(at, 'project'), outside = join(at, 'outside'), file = join(root, '.tow/tag-dictionary.json');
+    mkdirSync(root);
+    mkdirSync(outside);
+    symlinkSync(outside, join(root, '.tow'));
+    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /leads out of the opened folder/);
+    assert.deepEqual(readdirSync(outside), []);
+    const text = serialize({ a: { description: 'A', broader: [] } }), overlay = '{"a.md": {"tags": ["a"]}}';
+    writeFileSync(join(outside, 'tag-dictionary.json'), text);
+    writeFileSync(join(outside, 'documents.json'), overlay);
+    const base = JSON.parse(text) as RawDictionary;
+    const result = saveChanges(root, file, [add('b', ['a'])], base);
+    assert.equal(!result.ok && result.reason === 'invalid' && /leads out/.test(result.message), true);
+    assert.throws(() => rewriteOverlayTags(root, 'a', 'b', ['a.md']), /leads out/);
+    assert.deepEqual([readFileSync(join(outside, 'tag-dictionary.json'), 'utf8'), readFileSync(join(outside, 'documents.json'), 'utf8')], [text, overlay]);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+});
+
+test('a link at the dictionary itself is replaced, not followed', { skip: process.platform === 'win32' }, () => {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
+  try {
+    const root = join(at, 'project'), outside = join(at, 'outside.json'), file = join(root, '.tow/tag-dictionary.json');
+    const text = serialize({ a: { description: 'A', broader: [] } });
+    mkdirSync(join(root, '.tow'), { recursive: true });
+    writeFileSync(outside, text);
+    symlinkSync(outside, file);
+    assert.equal(saveChanges(root, file, [add('b', ['a'])], JSON.parse(text) as RawDictionary).ok, true);
+    assert.equal(readFileSync(outside, 'utf8'), text);
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
 });

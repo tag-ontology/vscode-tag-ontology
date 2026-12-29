@@ -158,7 +158,7 @@ test('importChanges orders multi-add related links so apply writes both sides wi
 
   withTempDictFile(({ file, writeDict }) => {
     writeDict({});
-    const saved = saveChanges(file, result.changes, {});
+    const saved = saveChanges(dirname(file), file, result.changes, {});
     assert.equal(saved.ok, true);
     const dict = readDictionary(file).raw as RawDictionary;
     assert.deepEqual(dict.p1?.related, ['p2']);
@@ -175,7 +175,7 @@ test('importChanges orders multi-add related links so apply writes both sides wi
   assert.equal(oneWayResult.ok, true);
   withTempDictFile(({ file, writeDict }) => {
     writeDict({});
-    const saved = saveChanges(file, oneWayResult.changes, {});
+    const saved = saveChanges(dirname(file), file, oneWayResult.changes, {});
     assert.equal(saved.ok, true);
     const dict = readDictionary(file).raw as RawDictionary;
     assert.deepEqual(dict.p1?.related, ['p2']);
@@ -277,7 +277,7 @@ test('imported changes save through the normal pipeline', () => {
     writeDict({});
     const result = importChanges({}, vault, 'rag', true);
     assert.equal(result.ok, true);
-    const saved = saveChanges(file, result.changes, {});
+    const saved = saveChanges(dirname(file), file, result.changes, {});
     assert.equal(saved.ok, true);
     const dict = readDictionary(file).raw as RawDictionary;
     assert.deepEqual(Object.keys(dict).sort(), ['ai', 'ml', 'rag']);

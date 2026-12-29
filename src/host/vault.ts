@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ConfigError } from './project.ts';
 
 /** Recognized TOW vault layout variants. */
@@ -107,6 +107,16 @@ export function isRelativeTo(child: string, parent: string): boolean {
   }
   const prefix = normalizedParent.endsWith(sep) ? normalizedParent : `${normalizedParent}${sep}`;
   return normalizedChild.startsWith(prefix);
+}
+
+/**
+ * Throw unless `file` lies in `root` with every link on its way followed. A project from somewhere else can hold a link,
+ * such as `.tow/` itself, that leads a write to any file of the user.
+ */
+export function requireInside(root: string, file: string): void {
+  if (!isRelativeTo(resolvePath(file), resolvePath(root))) {
+    throw new Error(`Nothing was written: ${relative(root, file)} leads out of the opened folder through a link. Replace the link with a file or folder of its own.`);
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

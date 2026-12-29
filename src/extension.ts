@@ -17,7 +17,7 @@ import { readSettings, settingUpdates } from './host/settings.ts';
 import { ensureDictionary, setUpProject } from './host/setup.ts';
 import { documentFile, isWatched, noteInRoot, readSnapshot, type Snapshot, type Source } from './host/snapshot.ts';
 import { mergeGraphState, sanitizeGraphState, type GraphMode, type GraphState, type GraphStatePatch } from './host/state.ts';
-import { readUtf8 } from './host/vault.ts';
+import { readUtf8, requireInside } from './host/vault.ts';
 import { vt } from './i18n.ts';
 import type { DatedNote, GraphHostMessage, GraphSettingsPatch, GraphWebviewMessage, HostMessage, WebviewMessage } from './messages.ts';
 
@@ -42,6 +42,8 @@ function rewriteProjectNotes(snapshot: Snapshot, from: string, to: string, paths
       const before = readUtf8(file);
       const res = rewriteNoteTag(before, from, to);
       if (res.changed) {
+        // The note can have become a link since the last scan, which leaves links out.
+        requireInside(snapshot.root, file);
         writeFileSync(file, res.text, 'utf8');
         updated.add(rel);
       }
@@ -718,7 +720,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       return;
     }
     ensureProjectDictionary(project);
-    const result = saveChanges(dictionaryFile, planned.changes, projectRaw);
+    const result = saveChanges(project.root, dictionaryFile, planned.changes, projectRaw);
     postMessage({ type: 'saved', result, imported: tag });
     await reload();
   };
@@ -763,7 +765,7 @@ export function activate(context: vscode.ExtensionContext): Api {
           });
           return;
         }
-        const result = saveChanges(project.dictionary.file, [message.change], message.base);
+        const result = saveChanges(project.root, project.dictionary.file, [message.change], message.base);
         postMessage({ type: 'saved', result });
         if (result.ok && message.rewriteNotes) {
           rewriteProjectNotes(project, message.rewriteNotes.from, message.rewriteNotes.to, message.rewriteNotes.paths);

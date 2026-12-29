@@ -1,9 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Issue, RawDictionary } from 'tag-ontology';
 import { OverlayError, overlayIssues, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
 import { inDocs } from './project.ts';
-import { readUtf8 } from './vault.ts';
+import { readUtf8, requireInside } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
 export interface DocumentInfo {
@@ -115,6 +115,7 @@ export function rewriteOverlayTags(root: string, from: string, to: string, paths
     if (here.length === 0) continue;
     // The one-entry-per-line form that TOW writes too. A link is replaced, not followed: one that came with a project
     // could lead to a file outside it.
+    requireInside(root, dirname(file));
     writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
     for (const path of here) changed.add(path);
   }

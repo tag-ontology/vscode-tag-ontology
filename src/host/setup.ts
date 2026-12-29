@@ -209,7 +209,7 @@ export function ensureDictionary(root: string, home: string, vault: string | nul
     }
   }
   try {
-    createDictionary(file);
+    createDictionary(root, file);
   } catch (error) {
     if (!isErrno(error, 'EEXIST')) {
       throw error;

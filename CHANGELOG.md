@@ -8,7 +8,7 @@ Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code
 
 ### Fixed
 
-- **Links in `.tow/`:** Renaming a tag wrote through a link at `.tow/documents.json` or `.tow/documents.local.json`, also to a file outside the project. The link is now replaced by a file in the project.
+- **Links that lead out of the project:** When `.tow/` or a file in it was a link, renaming a tag or saving the dictionary could write to a file outside the project. A linked file is now replaced by one in the project. When `.tow/` itself (or a vault's `tow/`) is a link to somewhere else, nothing is written and a message says why; replace the link with a folder.
 
 [Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.3...0.3.4)
 

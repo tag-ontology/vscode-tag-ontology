@@ -321,7 +321,7 @@ test('ensureDictionary sets up an unconfigured project on its first write', () =
     assert.match(readText('.tow/config.json'), /"kind": "project"/);
     assert.equal(ensureDictionary(root, home, null, file), null);
     // The sidebar's form for a dictionary not created yet sends an empty base; it matches the new file.
-    assert.equal(saveChanges(file, [{ kind: 'add', draft: { ...emptyDraft(), name: 'rag' } }], {}).ok, true);
+    assert.equal(saveChanges(dirname(file), file, [{ kind: 'add', draft: { ...emptyDraft(), name: 'rag' } }], {}).ok, true);
     assert.deepEqual(Object.keys(JSON.parse(readText('.tow/tag-dictionary.json')) as object), ['rag']);
   });
 });

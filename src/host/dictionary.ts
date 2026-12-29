@@ -14,7 +14,7 @@ import {
   type RawDictionary,
 } from 'tag-ontology';
 import { findDictionary, writeDictionary } from 'tag-ontology/vault';
-import { errorMessage, isErrno, readUtf8, type VaultConfig } from './vault.ts';
+import { errorMessage, isErrno, readUtf8, requireInside, type VaultConfig } from './vault.ts';
 
 /** Target location for a folder's tag dictionary and whether a file exists there. */
 export interface DictionaryLocation {
@@ -170,8 +170,9 @@ export function dictionaryLocation(root: string, vault: VaultConfig | null): Dic
   return { file: join(root, '.tow/tag-dictionary.json'), exists: false };
 }
 
-/** Create an empty tag dictionary at `file`, creating parent directories and failing if it exists. */
-export function createDictionary(file: string): void {
+/** Create an empty tag dictionary at `file` inside `root`, creating parent directories and failing if it exists. */
+export function createDictionary(root: string, file: string): void {
+  requireInside(root, dirname(file));
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, serialize({}), { encoding: 'utf8', flag: 'wx' });
 }
@@ -179,9 +180,9 @@ export function createDictionary(file: string): void {
 /**
  * Re-read `file`, check each change against concurrent edits since `base`, validate the resulting
  * ontology, and atomically write the updated dictionary preserving CRLF or LF line endings.
- * Never throws for an unwritable file: that comes back as an `invalid` result.
+ * Never throws for an unwritable file, or one that a link leads out of `root`: that comes back as an `invalid` result.
  */
-export function saveChanges(file: string, changes: readonly Change[], base: RawDictionary): SaveResult {
+export function saveChanges(root: string, file: string, changes: readonly Change[], base: RawDictionary): SaveResult {
   let text: string;
   try {
     text = readUtf8(file);
@@ -223,6 +224,8 @@ export function saveChanges(file: string, changes: readonly Change[], base: RawD
   }
 
   try {
+    // A link at the file itself is replaced by the write; one above it would be followed.
+    requireInside(root, dirname(file));
     return { ok: true, hash: writeDictionary(file, latest, { eol }) };
   } catch (error) {
     // A write that fails (read-only folder, full disk) is answered like any refusal, so callers always have a reply to post.
