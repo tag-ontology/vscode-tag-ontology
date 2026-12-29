@@ -1,0 +1,2 @@
+# The tests compare files with \n line endings, also in a checkout on Windows.
+* text=auto eol=lf

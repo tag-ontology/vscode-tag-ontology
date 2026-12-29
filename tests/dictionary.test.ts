@@ -399,7 +399,7 @@ test('saveChanges reports a missing file', () => {
   });
 });
 
-test('nothing is written through a .tow/ that leads out of the folder', { skip: process.platform === 'win32' }, () => {
+test('nothing is written through a .tow/ that leads out of the folder', () => {
   const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside'), file = join(root, '.tow/tag-dictionary.json');
@@ -421,7 +421,7 @@ test('nothing is written through a .tow/ that leads out of the folder', { skip: 
   }
 });
 
-test('a link at the dictionary itself is replaced, not followed', { skip: process.platform === 'win32' }, () => {
+test('a link at the dictionary itself is replaced, not followed', () => {
   const at = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-link-')));
   try {
     const root = join(at, 'project'), outside = join(at, 'outside.json'), file = join(root, '.tow/tag-dictionary.json');
