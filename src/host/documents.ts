@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Issue, RawDictionary } from 'tag-ontology';
 import { OverlayError, overlayIssues, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
@@ -113,8 +113,9 @@ export function rewriteOverlayTags(root: string, from: string, to: string, paths
       here.push(path);
     }
     if (here.length === 0) continue;
-    // The one-entry-per-line form that TOW writes too.
-    writeDictionary(realpathSync(file), entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
+    // The one-entry-per-line form that TOW writes too. A link is replaced, not followed: one that came with a project
+    // could lead to a file outside it.
+    writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' });
     for (const path of here) changed.add(path);
   }
   return [...changed];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -219,5 +219,21 @@ test('rewriteOverlayTags leaves unrelated, malformed and missing overlay files a
     assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), []);
     assert.equal(readFileSync(join(root, '.tow/documents.json'), 'utf8'), other);
     assert.equal(readFileSync(join(root, '.tow/documents.local.json'), 'utf8'), broken);
+  });
+});
+
+test('rewriteOverlayTags does not write through a link that leads out of the project', { skip: process.platform === 'win32' }, () => {
+  withTempWorkspace(({ root, mkdir }) => {
+    const outside = `${root}-outside.json`, text = '{"a.md": {"tags": ["rag"]}}';
+    writeFileSync(outside, text);
+    try {
+      mkdir('.tow');
+      symlinkSync(outside, join(root, '.tow/documents.json'));
+      assert.deepEqual(rewriteOverlayTags(root, 'rag', 'x', ['a.md']), ['a.md']);
+      assert.equal(readFileSync(outside, 'utf8'), text);
+      assert.deepEqual(JSON.parse(readFileSync(join(root, '.tow/documents.json'), 'utf8')), { 'a.md': { tags: ['x'] } });
+    } finally {
+      rmSync(outside);
+    }
   });
 });
