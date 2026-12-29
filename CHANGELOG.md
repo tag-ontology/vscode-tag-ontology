@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.3.5 — 2026-12-29
+
+Built on `tag-ontology` `0.9.0` and `@tag-ontology/ui` `0.1.7`. Requires VS Code `1.90.0+`.
+
+### Fixed
+
+- **Korean and accented names on USB disks:** On exFAT and FAT32 disks macOS lists such names in another form, so tags in `.tow/` and the folders in the settings didn't match the notes. They now match in either form, also for the folders that are left out.
+- **A full disk:** When renaming a tag failed and the dictionary had to be put back, a full disk could leave the dictionary empty. It now stays whole.
+
+[Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.3.4...0.3.5)
+
 ## 0.3.4 — 2026-12-29
 
 Built on `tag-ontology` `0.7.2` and `@tag-ontology/ui` `0.1.6`. Requires VS Code `1.90.0+`.

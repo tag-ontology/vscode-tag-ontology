@@ -328,10 +328,10 @@ test('a rename that fails while it writes leaves the dictionary, the notes and .
       if (typeof position === 'number') { full = true; throw new Error('ENOSPC'); }
       return write(handle, content, at, length, position);
     }) as typeof write;
-    fs.writeFileSync = ((file: string, ...rest: [string]) => {
-      if (full) { writeFile(file, ''); throw new Error('ENOSPC'); }
-      writeFile(file, ...rest);
-    });
+    fs.writeFileSync = (...args) => {
+      if (full) { writeFile(args[0], ''); throw new Error('ENOSPC'); }
+      writeFile(...args);
+    };
     syncBuiltinESMExports();
     try {
       const { result } = rename();
