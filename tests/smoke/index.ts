@@ -40,8 +40,8 @@ export async function run(): Promise<void> {
   const s = (await api.reload())!;
   assert.equal(api.snapshot(), s);
   assert.equal(s.source, 'project');
-  const vaultRoot = realpathSync(join(__dirname, '../../tests/fixtures/smoke-vault'));
-  const projectRoot = realpathSync(join(__dirname, '../../tests/fixtures/smoke-project'));
+  const vaultRoot = realpathSync.native(join(__dirname, '../../tests/fixtures/smoke-vault'));
+  const projectRoot = realpathSync.native(join(__dirname, '../../tests/fixtures/smoke-project'));
   // Windows doesn't tell d: from D:.
   const isAt = (actual: string | null | undefined, file: string) => { assert.equal(relative(file, actual ?? ''), '', `${actual} is ${file}`); };
   isAt(s.vault, vaultRoot);

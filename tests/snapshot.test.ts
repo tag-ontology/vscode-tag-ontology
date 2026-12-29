@@ -17,7 +17,7 @@ interface TempWorkspace {
 }
 
 function withTempWorkspace(run: (ws: TempWorkspace) => void): void {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-snapshot-')));
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-snapshot-')));
   const home = join(tmp, 'home');
   const root = join(tmp, 'workspace');
   mkdirSync(home, { recursive: true });

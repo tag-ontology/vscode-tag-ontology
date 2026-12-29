@@ -79,7 +79,7 @@ export function readUtf8(path: string): string {
 }
 
 // The full name on Windows, where a folder can also be given by a short one (RUNNER~1).
-const realPath = process.platform === 'win32' ? realpathSync.native : realpathSync;
+export const realPath = process.platform === 'win32' ? realpathSync.native : realpathSync;
 
 /** @internal Resolve symlinks along the longest existing prefix, matching Python `Path.resolve()`. */
 export function resolvePath(path: string): string {

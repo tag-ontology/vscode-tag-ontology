@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { compareIssues, isIncludedNote, validate, type Issue } from 'tag-ontology';
@@ -6,7 +6,7 @@ import { readDictionary } from 'tag-ontology/vault';
 import { dictionaryLocation, type DictionaryLocation } from './dictionary.ts';
 import { collectDocuments, type DocumentInfo } from './documents.ts';
 import { ConfigError, DEFAULT_EXCLUDE, readProjectScope } from './project.ts';
-import { findVault, readVaultConfig, vaultExcludes, vaultLayout, type VaultConfig } from './vault.ts';
+import { findVault, readVaultConfig, realPath, vaultExcludes, vaultLayout, type VaultConfig } from './vault.ts';
 
 /** Whether a snapshot represents the opened project folder or its connected vault. */
 export type Source = 'project' | 'vault';
@@ -138,7 +138,7 @@ export function readSnapshot(
   env: Readonly<Record<string, string | undefined>> = process.env,
   home: string = homedir(),
 ): Snapshot {
-  const realRoot = realpathSync(root);
+  const realRoot = realPath(root);
   const { configured, config, scope, errors } = resolveScope(realRoot);
   const dict = readDictionarySnapshot(realRoot, config);
   const collected = collectDocuments(realRoot, scope);

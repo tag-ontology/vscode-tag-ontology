@@ -15,7 +15,7 @@ const vault: RawDictionary = {
 };
 
 function withTempDictFile(run: (ctx: { file: string; writeDict: (dict: RawDictionary) => void }) => void): void {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-import-')));
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'vscode-tow-import-')));
   const file = join(tmp, '.tow/tag-dictionary.json');
   try {
     const writeDict = (dict: RawDictionary): void => {
