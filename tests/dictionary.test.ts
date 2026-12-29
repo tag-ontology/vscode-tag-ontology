@@ -4,13 +4,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { draftOf, emptyDraft, serialize, type Change, type Draft, type RawDictionary } from 'tag-ontology';
-import { readDictionary } from 'tag-ontology/vault';
+import { planOverlayRename, readDictionary, type VaultSettings } from 'tag-ontology/vault';
 import { createDictionary, dictionaryLocation, saveChanges } from '../src/host/dictionary.ts';
-import { planOverlayTags } from '../src/host/documents.ts';
 import { ensureDictionary } from '../src/host/setup.ts';
-import type { VaultConfig } from '../src/host/vault.ts';
 
-const TOW_CONFIG: VaultConfig = {
+
+const TOW_CONFIG: VaultSettings = {
   projects: '01_Projects',
   areas: '02_Areas',
   resources: '03_Resources',
@@ -26,8 +25,8 @@ const TOW_CONFIG: VaultConfig = {
 };
 
 /** Works the change out and writes it. */
-function rewriteOverlayTags(...args: Parameters<typeof planOverlayTags>): string[] {
-  const plan = planOverlayTags(...args);
+function rewriteOverlayTags(...args: Parameters<typeof planOverlayRename>): string[] {
+  const plan = planOverlayRename(...args);
   for (const write of plan.writes) write.save();
   return plan.paths;
 }
@@ -406,7 +405,7 @@ test('nothing is written through a .tow/ that leads out of the folder', () => {
     mkdirSync(root);
     mkdirSync(outside);
     symlinkSync(outside, join(root, '.tow'));
-    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow, which is a link that leads out of the opened folder/);
+    assert.throws(() => { ensureDictionary(root, join(at, 'home'), null, file); }, /\.tow, which is a link that leads out of this folder/);
     assert.deepEqual(readdirSync(outside), []);
     const text = serialize({ a: { description: 'A', broader: [] } }), overlay = '{"a.md": {"tags": ["a"]}}';
     writeFileSync(join(outside, 'tag-dictionary.json'), text);

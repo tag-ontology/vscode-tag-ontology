@@ -2,11 +2,13 @@ import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { compareIssues, isIncludedNote, validate, type Issue } from 'tag-ontology';
-import { readDictionary } from 'tag-ontology/vault';
+import {
+  SettingsError, findVault, isSamePlace, readDictionary, readVaultSettings, vaultLayout, type VaultSettings,
+} from 'tag-ontology/vault';
 import { dictionaryLocation, type DictionaryLocation } from './dictionary.ts';
 import { collectDocuments, type DocumentInfo } from './documents.ts';
-import { ConfigError, DEFAULT_EXCLUDE, readProjectScope } from './project.ts';
-import { findVault, isSameFolder, readVaultConfig, vaultExcludes, vaultLayout, type VaultConfig } from './vault.ts';
+import { DEFAULT_EXCLUDE, readProjectScope } from './project.ts';
+import { vaultExcludes } from './vault.ts';
 
 /** Whether a snapshot represents the opened project folder or its connected vault. */
 export type Source = 'project' | 'vault';
@@ -39,14 +41,14 @@ function toPosix(path: string): string {
 
 function resolveScope(root: string): {
   configured: boolean;
-  config: VaultConfig | null;
+  config: VaultSettings | null;
   scope: { exclude: string[]; docs: string[] };
   errors: string[];
 } {
   const errors: string[] = [];
   if (vaultLayout(root) !== 'plain') {
     try {
-      const config = readVaultConfig(root);
+      const config = readVaultSettings(root);
       return {
         configured: true,
         config,
@@ -54,7 +56,7 @@ function resolveScope(root: string): {
         errors,
       };
     } catch (error) {
-      if (!(error instanceof ConfigError)) {
+      if (!(error instanceof SettingsError)) {
         throw error;
       }
       errors.push(error.message);
@@ -77,7 +79,7 @@ function resolveScope(root: string): {
       errors,
     };
   } catch (error) {
-    if (!(error instanceof ConfigError)) {
+    if (!(error instanceof SettingsError)) {
       throw error;
     }
     errors.push(error.message);
@@ -92,7 +94,7 @@ function resolveScope(root: string): {
 
 function readDictionarySnapshot(
   root: string,
-  config: VaultConfig | null,
+  config: VaultSettings | null,
 ): { dictionary: DictionaryLocation; raw: unknown; hash: string | null; issues: Issue[] } {
   const dictionary = dictionaryLocation(root, config);
   if (!dictionary.exists) {
@@ -117,10 +119,10 @@ function resolveConnectedVault(
     return null;
   }
   try {
-    const found = findVault(root, env, home);
-    return found && !isSameFolder(found.root, root) ? found.root : null;
+    const found = findVault({ cwd: root, env, home });
+    return found && !isSamePlace(found.root, root) ? found.root : null;
   } catch (error) {
-    if (!(error instanceof ConfigError)) {
+    if (!(error instanceof SettingsError)) {
       throw error;
     }
     errors.push(error.message);

@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
+import { SettingsError, isInside, isSamePlace, readText, realPlace, requireInside, vaultLayout } from 'tag-ontology/vault';
 import { createDictionary } from './dictionary.ts';
-import { ConfigError, DEFAULT_EXCLUDE } from './project.ts';
-import { errorMessage, isErrno, isInsideReal, isSameFolder, readUtf8, requireInside, resolvePath, vaultLayout } from './vault.ts';
+import { DEFAULT_EXCLUDE } from './project.ts';
+import { errorMessage, isErrno } from './vault.ts';
 
 const GITIGNORE_LOCAL =
   '# Created by TOW: keeps .tow/ out of Git (local mode).\n' +
@@ -55,7 +56,7 @@ function hasGitRoot(projectRoot: string): boolean {
         result === null
           ? 'git executable is unavailable'
           : result.stderr.trim() || `git rev-parse exited with status ${result.status ?? 'unknown'}`;
-      throw new ConfigError(`Git failed for project ${projectRoot} (${cause}); repair Git access before continuing`);
+      throw new SettingsError(`Git failed for project ${projectRoot} (${cause}); repair Git access before continuing`);
     }
     const parent = dirname(current);
     if (parent === current) {
@@ -68,11 +69,11 @@ function hasGitRoot(projectRoot: string): boolean {
 function gitFiles(cwd: string, ...args: string[]): string[] {
   const result = runGit(cwd, ...args);
   if (result === null) {
-    throw new ConfigError("Git executable is unavailable; can't determine project file Git status");
+    throw new SettingsError("Git executable is unavailable; can't determine project file Git status");
   }
   if (result.status !== 0) {
     const cause = result.stderr.trim() || `git exited with status ${result.status ?? 'unknown'}`;
-    throw new ConfigError(`Git failed while determining project file status: ${cause}`);
+    throw new SettingsError(`Git failed while determining project file status: ${cause}`);
   }
   return result.stdout.split('\0').filter(Boolean);
 }
@@ -88,12 +89,12 @@ function readVaultManual(vault: string | null): string | null {
   }
   const manualPath = join(vault, manualFolder, 'tags.md');
   try {
-    return readUtf8(manualPath);
+    return readText(manualPath);
   } catch (error) {
     if (isErrno(error, 'ENOENT')) {
       return null;
     }
-    throw new ConfigError(`can't read vault tag manual: ${errorMessage(error)}`, { cause: error });
+    throw new SettingsError(`can't read vault tag manual: ${errorMessage(error)}`, { cause: error });
   }
 }
 
@@ -101,12 +102,12 @@ function readVaultManual(vault: string | null): string | null {
  * Initialize local-mode `.tow/` metadata inside `root`, returning created absolute paths in TOW order.
  */
 export function setUpProject(root: string, home: string, vault: string | null): string[] {
-  const projectRoot = resolvePath(root);
+  const projectRoot = realPlace(root);
   if (vaultLayout(projectRoot) !== 'plain') {
-    throw new ConfigError(`project root is a vault; refusing project init: ${projectRoot}`);
+    throw new SettingsError(`project root is a vault; refusing project init: ${projectRoot}`);
   }
-  if (isSameFolder(projectRoot, home)) {
-    throw new ConfigError('project root must not be the home directory');
+  if (isSamePlace(projectRoot, home)) {
+    throw new SettingsError('project root must not be the home directory');
   }
   requireInside(projectRoot, join(projectRoot, '.tow'));
 
@@ -125,10 +126,10 @@ export function setUpProject(root: string, home: string, vault: string | null): 
 
   for (const [path] of outputs) {
     if (pathExistsOrSymlink(path)) {
-      throw new ConfigError(`project init target already exists: ${relativePosix(projectRoot, path)}`);
+      throw new SettingsError(`project init target already exists: ${relativePosix(projectRoot, path)}`);
     }
-    if (!isInsideReal(projectRoot, path)) {
-      throw new ConfigError(`project init path must stay inside the project: ${path}`);
+    if (!isInside(projectRoot, path)) {
+      throw new SettingsError(`project init path must stay inside the project: ${path}`);
     }
   }
 
@@ -137,16 +138,16 @@ export function setUpProject(root: string, home: string, vault: string | null): 
     for (const [path] of outputs) {
       const result = runGit(projectRoot, 'check-ignore', '-q', relativePosix(projectRoot, path));
       if (result === null) {
-        throw new ConfigError("Git executable is unavailable; can't check project metadata ignores");
+        throw new SettingsError("Git executable is unavailable; can't check project metadata ignores");
       }
       if (result.status !== 0 && result.status !== 1) {
         const cause = result.stderr.trim() || `git exited with status ${result.status ?? 'unknown'}`;
-        throw new ConfigError(`Git failed while checking project metadata ignores: ${cause}`);
+        throw new SettingsError(`Git failed while checking project metadata ignores: ${cause}`);
       }
     }
     const tracked = gitFiles(projectRoot, '-c', 'core.quotepath=false', 'ls-files', '-z', '.tow');
     if (tracked.length > 0) {
-      throw new ConfigError('local mode is unavailable while .tow contains tracked files');
+      throw new SettingsError('local mode is unavailable while .tow contains tracked files');
     }
   }
 
@@ -181,7 +182,7 @@ export function setUpProject(root: string, home: string, vault: string | null): 
     const verify = runGit(projectRoot, 'check-ignore', '-q', '.tow/config.json');
     if (verify === null || verify.status !== 0) {
       rollback();
-      throw new ConfigError('.tow/.gitignore verification failed for .tow/config.json');
+      throw new SettingsError('.tow/.gitignore verification failed for .tow/config.json');
     }
   }
 
@@ -204,7 +205,7 @@ export function ensureDictionary(root: string, home: string, vault: string | nul
       setUpProject(root, home, vault);
       made = 'project';
     } catch (error) {
-      if (!(error instanceof ConfigError)) {
+      if (!(error instanceof SettingsError)) {
         throw error;
       }
     }

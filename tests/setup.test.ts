@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
-import { ConfigError } from '../src/host/project.ts';
+import { SettingsError } from 'tag-ontology/vault';
 import { emptyDraft } from 'tag-ontology';
 import { saveChanges } from '../src/host/dictionary.ts';
 import { ensureDictionary, setUpProject } from '../src/host/setup.ts';
@@ -133,7 +133,7 @@ test('setUpProject copies the vault tag manual only when a vault has one', () =>
     mkdir('.', badManualProject);
     assert.throws(
       () => setUpProject(badManualProject, home, badUtf8Vault),
-      error => error instanceof ConfigError && /can't read vault tag manual/.test(error.message),
+      error => error instanceof SettingsError && /can't read vault tag manual/.test(error.message),
     );
     assert.equal(existsSync(join(badManualProject, '.tow')), false);
   });
@@ -175,13 +175,13 @@ test('setUpProject refuses a vault folder and the home folder', () => {
     writeText('tow.json', '{}\n', legacyVault);
     assert.throws(() => setUpProject(legacyVault, home, null), /vault/);
 
-    assert.throws(() => setUpProject(home, home, null), ConfigError);
+    assert.throws(() => setUpProject(home, home, null), SettingsError);
     assert.equal(existsSync(join(home, '.tow')), false);
 
     const homeAlias = join(tmp, 'home-alias');
     symlinkSync(home, homeAlias);
     mkdir('.', home);
-    assert.throws(() => setUpProject(homeAlias, home, null), ConfigError);
+    assert.throws(() => setUpProject(homeAlias, home, null), SettingsError);
   });
 });
 
@@ -219,7 +219,7 @@ test('setUpProject treats unavailable git outside repos as non-Git, and fails cl
     mkdir('.git', brokenRepo);
     assert.throws(
       () => setUpProject(brokenRepo, home, null),
-      error => error instanceof ConfigError && /Git failed for project/.test(error.message),
+      error => error instanceof SettingsError && /Git failed for project/.test(error.message),
     );
     assert.equal(existsSync(join(brokenRepo, '.tow')), false);
 
@@ -230,7 +230,7 @@ test('setUpProject treats unavailable git outside repos as non-Git, and fails cl
       assert.equal(created.length, 4);
       assert.throws(
         () => setUpProject(brokenRepo, home, null),
-        error => error instanceof ConfigError && /Git failed for project/.test(error.message),
+        error => error instanceof SettingsError && /Git failed for project/.test(error.message),
       );
     } finally {
       process.env.PATH = origPath;
@@ -263,13 +263,13 @@ test('setUpProject rolls back created files if post-write git check-ignore verif
     try {
       assert.throws(
         () => setUpProject(root, home, null),
-        error => error instanceof ConfigError && error.message === '.tow/.gitignore verification failed for .tow/config.json',
+        error => error instanceof SettingsError && error.message === '.tow/.gitignore verification failed for .tow/config.json',
       );
       assert.equal(existsSync(join(root, '.tow')), false);
 
       const keepProject = join(tmp, 'keep-project');
       writeText('keep.txt', 'keep', join(keepProject, '.tow'));
-      assert.throws(() => setUpProject(keepProject, home, null), ConfigError);
+      assert.throws(() => setUpProject(keepProject, home, null), SettingsError);
       assert.deepEqual(readdirSync(join(keepProject, '.tow')), ['keep.txt']);
 
       writeFileSync(
@@ -286,7 +286,7 @@ test('setUpProject rolls back created files if post-write git check-ignore verif
       );
       assert.throws(
         () => setUpProject(root, home, null),
-        error => error instanceof ConfigError && /Git failed while checking project metadata ignores/.test(error.message),
+        error => error instanceof SettingsError && /Git failed while checking project metadata ignores/.test(error.message),
       );
       assert.equal(existsSync(join(root, '.tow')), false);
 
@@ -305,7 +305,7 @@ test('setUpProject rolls back created files if post-write git check-ignore verif
       );
       assert.throws(
         () => setUpProject(root, home, null),
-        error => error instanceof ConfigError && /Git failed while determining project file status/.test(error.message),
+        error => error instanceof SettingsError && /Git failed while determining project file status/.test(error.message),
       );
       assert.equal(existsSync(join(root, '.tow')), false);
     } finally {
