@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { ConfigError, DEFAULT_EXCLUDE, inDocs, readProjectScope } from '../src/host/project.ts';
+import { SettingsError, inDocs } from 'tag-ontology/vault';
+import { DEFAULT_EXCLUDE, readProjectScope } from '../src/host/project.ts';
 
 interface TempProject {
   root: string;
@@ -69,53 +70,53 @@ test('readProjectScope rejects a config TOW would reject', () => {
     write('.tow/config.json', { kind: 'project', exclude: 'vendor' });
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && error.message === 'project config docs and exclude must be lists of strings',
+      error => error instanceof SettingsError && error.message === 'project config docs and exclude must be lists of strings',
     );
 
     write('.tow/config.json', { kind: 'project', docs: [123] });
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && error.message === 'project config docs and exclude must be lists of strings',
+      error => error instanceof SettingsError && error.message === 'project config docs and exclude must be lists of strings',
     );
 
     write('.tow/config.json', { kind: 'project', docs: null });
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     write('.tow/config.json', { kind: 'project', exclude: null });
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     writeText('.tow/config.json', '{');
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     writeText('.tow/config.json', '');
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     writeText('.tow/config.json', '[]');
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     writeText('.tow/config.json', 'null');
-    assert.throws(() => readProjectScope(root), ConfigError);
+    assert.throws(() => readProjectScope(root), SettingsError);
 
     write('.tow/config.json', { exclude: [] });
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && /kind/.test(error.message),
+      error => error instanceof SettingsError && /kind/.test(error.message),
     );
 
     write('.tow/config.json', { kind: 'vault' });
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && /kind/.test(error.message),
+      error => error instanceof SettingsError && /kind/.test(error.message),
     );
   });
 });
 
-test('readProjectScope surfaces non-ENOENT read errors as ConfigError', () => {
+test('readProjectScope surfaces non-ENOENT read errors as SettingsError', () => {
   withTempProject(({ root, mkdir }) => {
     mkdir('.tow/config.json');
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && error.cause instanceof Error,
+      error => error instanceof SettingsError && error.cause instanceof Error,
     );
   });
 
@@ -125,7 +126,7 @@ test('readProjectScope surfaces non-ENOENT read errors as ConfigError', () => {
     writeText('.tow', 'not a directory');
     assert.throws(
       () => readProjectScope(root),
-      error => error instanceof ConfigError && error.cause instanceof Error,
+      error => error instanceof SettingsError && error.cause instanceof Error,
     );
   });
 });

@@ -1,11 +1,13 @@
-import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
 import type { Change, Issue, RawDictionary } from 'tag-ontology';
-import { OverlayError, overlayIssues, readDictionary, readOverlay, resolveLink, scan, writeDictionary } from 'tag-ontology/vault';
+import {
+  OVERLAY_FILES, OverlayError, WriteError, inDocs, isInside, noteWrite, overlayIssues, planOverlayRename, readDictionary, readOverlay, readText, replaceFile, resolveLink, scan, shownPath, writeAll,
+} from 'tag-ontology/vault';
 import { rewriteNoteTag } from 'tag-ontology/view';
 import { saveChanges, type SaveResult } from './dictionary.ts';
-import { inDocs } from './project.ts';
-import { errorMessage, isInsideReal, readUtf8, requireInside, shown } from './vault.ts';
+import { requireSettings } from './project.ts';
+import { errorMessage } from './vault.ts';
 
 /** Collected note metadata with merged tags, resolved intra-project document links, and optional mtime. */
 export interface DocumentInfo {
@@ -14,9 +16,6 @@ export interface DocumentInfo {
   links: string[];
   mtime?: number;
 }
-
-/** Project-relative overlay tag files read in merge precedence order. */
-export const OVERLAY_FILES = ['.tow/documents.json', '.tow/documents.local.json'] as const;
 
 function readExistingOverlay(root: string): { overlay: Map<string, string[]>; errors: string[] } {
   const files = OVERLAY_FILES.filter(file => existsSync(join(root, file)));
@@ -80,103 +79,6 @@ export function collectDocuments(
   return { documents, issues, errors };
 }
 
-/** A change of the tags in `.tow/` that is worked out and checked, but not written yet. */
-export interface OverlayPlan {
-  /** The documents whose tags change. */
-  paths: string[];
-  writes: Write[];
-}
-
-/** One file to write, and the way back. */
-interface Write {
-  file: string;
-  save: () => void;
-  undo: () => void;
-}
-
-/** Write all of it or nothing. A write that fails can have emptied its file, so that one is put back too. */
-function writeAll(root: string, writes: readonly Write[]): void {
-  const begun: Write[] = [];
-  try {
-    for (const write of writes) {
-      begun.push(write);
-      write.save();
-    }
-  } catch (error) {
-    const stuck = begun.reverse().filter(write => {
-      try {
-        write.undo();
-        return false;
-      } catch {
-        return true;
-      }
-    }).map(write => shown(root, write.file));
-    const failed = shown(root, begun[0]?.file ?? root);
-    throw new Error(stuck.length > 0
-      ? `${failed} can't be written (${errorMessage(error)}), and these could not be put back: ${stuck.join(', ')}.`
-      : `Nothing was changed: ${failed} can't be written (${errorMessage(error)}).`, { cause: error });
-  }
-}
-
-/**
- * Work out replacing the tag `from` with `to` in the overlay entries of `paths`, ignoring case and a leading `#`.
- * Everything else in an entry stays. Throws when a file can't be read or changed, before any is.
- */
-export function planOverlayTags(root: string, from: string, to: string, paths: readonly string[]): OverlayPlan {
-  const wanted = new Set(paths);
-  const old = from.toLowerCase();
-  const changed = new Set<string>();
-  const writes: Write[] = [];
-  for (const name of OVERLAY_FILES) {
-    const file = join(root, name);
-    if (!existsSync(file)) continue;
-    let text: string;
-    try {
-      text = readUtf8(file);
-    } catch (error) {
-      throw new Error(`Nothing was changed: ${name} can't be read as UTF-8 text (${errorMessage(error)}).`, { cause: error });
-    }
-    try {
-      readOverlay(root, [name]);
-    } catch (error) {
-      if (!(error instanceof OverlayError)) throw error;
-      throw new Error(`Nothing was changed: ${name} has to be corrected first. ${error.message}`, { cause: error });
-    }
-    const entries = JSON.parse(text) as Record<string, { tags: string[] }>;
-    const here: string[] = [];
-    for (const [key, entry] of Object.entries(entries)) {
-      const path = key.replace(/^\.\//, '');
-      const plain = (tag: string): string => tag.trim().replace(/^#/, '').toLowerCase();
-      if (!wanted.has(path) || !entry.tags.some(tag => plain(tag) === old)) continue;
-      // An entry that has the new tag already, in any case, keeps its own.
-      let present = old !== to.toLowerCase() && entry.tags.some(tag => plain(tag) === to.toLowerCase());
-      entry.tags = entry.tags.flatMap(tag => {
-        if (plain(tag) !== old) return [tag];
-        if (present) return [];
-        present = true;
-        return [to];
-      });
-      here.push(path);
-    }
-    if (here.length === 0) continue;
-    requireInside(root, dirname(file));
-    try {
-      for (const path of [dirname(file), file]) accessSync(path, constants.W_OK);
-    } catch (error) {
-      throw new Error(`Nothing was changed: ${name} can't be written (${errorMessage(error)}).`, { cause: error });
-    }
-    for (const path of here) changed.add(path);
-    writes.push({
-      file,
-      // The one-entry-per-line form that TOW writes too. A link is replaced, not followed: one that came with a project
-      // could lead to a file outside it.
-      save: () => { writeDictionary(file, entries as unknown as RawDictionary, { eol: text.includes('\r\n') ? '\r\n' : '\n' }); },
-      undo: () => { if (readUtf8(file) !== text) writeFileSync(file, text, 'utf8'); },
-    });
-  }
-  return { paths: [...changed], writes };
-}
-
 /** A change of one tag in documents: in their text, in `.tow/`, or in both. */
 export interface TagRewrite {
   /** Documents that can't be read as UTF-8 or written, and those that a link leads out of the folder. Both keep all their tags. */
@@ -188,18 +90,19 @@ export interface TagRewrite {
 
 /** Work out changing `from` to `to` in the documents at `paths`, and check that it can be written, before anything is. */
 export function planTagRewrite(root: string, from: string, to: string, paths: readonly string[]): TagRewrite {
+  named(root, () => { requireSettings(root); });
   const left: string[] = [], outside: string[] = [], able: string[] = [];
   const notes: Array<{ path: string; file: string; before: string; after: string }> = [];
   for (const path of paths) {
     const file = join(root, path);
     // The note can have become a link since the last scan, which leaves links out.
-    if (!isInsideReal(root, file)) {
+    if (!isInside(root, file)) {
       outside.push(path);
       continue;
     }
     try {
       // Strict: a note in another encoding would lose the characters that are not UTF-8.
-      const before = readUtf8(file), { changed, text } = rewriteNoteTag(before, from, to);
+      const before = readText(file), { changed, text } = rewriteNoteTag(before, from, to);
       if (changed) {
         accessSync(file, constants.W_OK);
         notes.push({ path, file, before, after: text });
@@ -209,22 +112,34 @@ export function planTagRewrite(root: string, from: string, to: string, paths: re
       left.push(path);
     }
   }
-  const overlay = planOverlayTags(root, from, to, able);
+  const overlay = named(root, () => {
+    const plan = planOverlayRename(root, from, to, able);
+    for (const { file } of plan.writes) {
+      for (const path of [dirname(file), file]) accessSync(path, constants.W_OK);
+    }
+    return plan;
+  });
   return {
     left, outside,
-    save: () => {
-      writeAll(root, [
-        ...notes.map(({ file, before, after }) => ({
-          file,
-          save: () => { writeFileSync(file, after, 'utf8'); },
-          // Another program can hold the file, which then didn't change and can't be written back either.
-          undo: () => { if (readUtf8(file) !== before) writeFileSync(file, before, 'utf8'); },
-        })),
-        ...overlay.writes,
-      ]);
+    save: () => named(root, () => {
+      writeAll([...notes.map(note => noteWrite(note.file, note.before, note.after)), ...overlay.writes]);
       return [...new Set([...notes.map(note => note.path), ...overlay.paths])];
-    },
+    }),
   };
+}
+
+/** Run `work`, and say of a file that stops it that nothing was changed, or which files could not be put back. */
+function named<T>(root: string, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    const stuck = error instanceof WriteError ? error.stuck.map(file => shownPath(root, file)) : [];
+    const where = error instanceof WriteError ? `${shownPath(root, error.file)} can't be written: ` : '';
+    // Paths of the core's messages are whole; the user knows the ones in the folder.
+    const message = OVERLAY_FILES.reduce((text, name) => text.replaceAll(join(root, name), name), errorMessage(error)).replaceAll(root + sep, '');
+    if (message.startsWith('Nothing was')) throw error;
+    throw new Error(stuck.length > 0 ? `${where}${message}. These could not be put back: ${stuck.join(', ')}.` : `Nothing was changed: ${where}${message}`, { cause: error });
+  }
 }
 
 /** Save a renamed tag in the dictionary and then in the documents. When those can't be written, the dictionary is put back. */
@@ -239,9 +154,9 @@ export function saveRename(
   } catch (error) {
     let message = errorMessage(error);
     try {
-      if (before !== null && readDictionary(file).hash === result.hash) writeFileSync(file, before);
+      if (before !== null && readDictionary(file).hash === result.hash) replaceFile(file, before);
     } catch {
-      message += ` The dictionary has the new name already and could not be put back: ${shown(root, file)}.`;
+      message += ` The dictionary has the new name already and could not be put back: ${shownPath(root, file)}.`;
     }
     return { result: { ok: false, reason: 'invalid', message }, updated: [] };
   }

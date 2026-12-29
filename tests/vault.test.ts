@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { ConfigError } from '../src/host/project.ts';
-import { findVault, readVaultConfig, vaultExcludes, vaultLayout } from '../src/host/vault.ts';
+import { SettingsError, VAULT_DEFAULTS, findVault as find, readVaultSettings, scan, vaultLayout } from 'tag-ontology/vault';
+import { vaultExcludes } from '../src/host/vault.ts';
+
+function findVault(cwd: string, env: Readonly<Record<string, string | undefined>>, home: string): { root: string; source: string } | null {
+  const found = find({ cwd, env, home });
+  return found && { root: found.root, source: found.source };
+}
 
 interface TempEnv {
   tmp: string;
@@ -100,10 +105,10 @@ test('vaultLayout follows TOW: tow, dot, legacy, plain', () => {
   });
 });
 
-test('readVaultConfig merges over the layout defaults', () => {
+test('readVaultSettings merges over the layout defaults', () => {
   withTempEnv(({ tmp, writeJson, writeText, mkdir, markVault }) => {
     const towVault = markVault(join(tmp, 'tow-vault'), 'tow', { scope: 'vault' });
-    const towCfg = readVaultConfig(towVault);
+    const towCfg = readVaultSettings(towVault);
     assert.deepEqual(towCfg, {
       projects: '01_Projects',
       areas: '02_Areas',
@@ -121,7 +126,7 @@ test('readVaultConfig merges over the layout defaults', () => {
     assert.equal('kind' in towCfg, false);
 
     const dotVault = markVault(join(tmp, 'dot-vault'), 'dot');
-    assert.deepEqual(readVaultConfig(dotVault), {
+    assert.deepEqual(readVaultSettings(dotVault), {
       projects: '01_Projects',
       areas: '02_Areas',
       resources: '03_Resources',
@@ -138,24 +143,24 @@ test('readVaultConfig merges over the layout defaults', () => {
 
     const legacyWithConfig = join(tmp, 'legacy-with-config');
     writeJson(join(legacyWithConfig, 'tow.json'), { areas: 'Areas', tagDictionary: 'meta/tags.json' });
-    assert.equal(readVaultConfig(legacyWithConfig).areas, 'Areas');
-    assert.equal(readVaultConfig(legacyWithConfig).tagDictionary, 'meta/tags.json');
-    assert.equal(readVaultConfig(legacyWithConfig).categoryDictionary, 'Category-Dictionary.md');
-    assert.equal(readVaultConfig(legacyWithConfig).scope, 'para');
+    assert.equal(readVaultSettings(legacyWithConfig).areas, 'Areas');
+    assert.equal(readVaultSettings(legacyWithConfig).tagDictionary, 'meta/tags.json');
+    assert.equal(readVaultSettings(legacyWithConfig).categoryDictionary, 'Category-Dictionary.md');
+    assert.equal(readVaultSettings(legacyWithConfig).scope, 'para');
 
     const legacyWithoutTowJson = join(tmp, 'legacy-without-tow-json');
     writeText(join(legacyWithoutTowJson, 'Category-Dictionary.md'), '- `ai` : AI\n');
-    const legacyCfg = readVaultConfig(legacyWithoutTowJson);
+    const legacyCfg = readVaultSettings(legacyWithoutTowJson);
     assert.equal(legacyCfg.tagDictionary, 'Tag-Dictionary.json');
     assert.equal(legacyCfg.scope, 'para');
 
     const plainRoot = join(tmp, 'plain-root');
     mkdir(plainRoot);
-    assert.equal(readVaultConfig(plainRoot).tagDictionary, 'Tag-Dictionary.json');
+    assert.equal(readVaultSettings(plainRoot).tagDictionary, 'Tag-Dictionary.json');
   });
 });
 
-test('readVaultConfig rejects what TOW rejects', () => {
+test('readVaultSettings rejects what TOW rejects', () => {
   withTempEnv(({ tmp, writeJson, writeText, writeBytes, markVault }) => {
     let idx = 0;
     const vaultWith = (bad: Record<string, unknown>): string => {
@@ -186,37 +191,37 @@ test('readVaultConfig rejects what TOW rejects', () => {
     ];
     for (const bad of badConfigs) {
       assert.throws(
-        () => readVaultConfig(vaultWith(bad)),
-        error => error instanceof ConfigError && error.message.startsWith('tow/config.json: '),
+        () => readVaultSettings(vaultWith(bad)),
+        error => error instanceof SettingsError && error.message.startsWith('tow/config.json: '),
       );
     }
 
     const legacyBadKind = join(tmp, 'legacy-bad-kind');
     writeJson(join(legacyBadKind, 'tow.json'), { kind: 'project' });
     assert.throws(
-      () => readVaultConfig(legacyBadKind),
-      error => error instanceof ConfigError && error.message.startsWith('tow.json: '),
+      () => readVaultSettings(legacyBadKind),
+      error => error instanceof SettingsError && error.message.startsWith('tow.json: '),
     );
 
     const legacyBadJson = join(tmp, 'legacy-bad-json');
     writeText(join(legacyBadJson, 'tow.json'), '{');
     assert.throws(
-      () => readVaultConfig(legacyBadJson),
-      error => error instanceof ConfigError && error.message.startsWith('tow.json: '),
+      () => readVaultSettings(legacyBadJson),
+      error => error instanceof SettingsError && error.message.startsWith('tow.json: '),
     );
 
     const legacyArray = join(tmp, 'legacy-array');
     writeText(join(legacyArray, 'tow.json'), '[]');
     assert.throws(
-      () => readVaultConfig(legacyArray),
-      error => error instanceof ConfigError && error.message.startsWith('tow.json: '),
+      () => readVaultSettings(legacyArray),
+      error => error instanceof SettingsError && error.message.startsWith('tow.json: '),
     );
 
     const legacyBadUtf8 = join(tmp, 'legacy-bad-utf8');
     writeBytes(join(legacyBadUtf8, 'tow.json'), Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]));
     assert.throws(
-      () => readVaultConfig(legacyBadUtf8),
-      error => error instanceof ConfigError && error.message.startsWith('tow.json: '),
+      () => readVaultSettings(legacyBadUtf8),
+      error => error instanceof SettingsError && error.message.startsWith('tow.json: '),
     );
   });
 });
@@ -229,7 +234,7 @@ test('vaultExcludes keeps only the PARA folders in para scope', () => {
     }
     writeText(join(root, 'notes.md'), '# Note\n');
     writeText(join(root, 'image.png'), '');
-    const config = readVaultConfig(root);
+    const config = readVaultSettings(root);
 
     assert.deepEqual(vaultExcludes(root, config), ['00_Inbox', 'notes.md', 'tow']);
 
@@ -244,22 +249,22 @@ test('vaultExcludes leaves out only tow and a Markdown category dictionary in va
   withTempEnv(({ tmp, writeText, mkdir, markVault }) => {
     const towRoot = markVault(join(tmp, 'tow-vault'), 'tow', { scope: 'vault' });
     mkdir(join(towRoot, '00_Inbox'));
-    const towCfg = readVaultConfig(towRoot);
+    const towCfg = readVaultSettings(towRoot);
     assert.deepEqual(vaultExcludes(towRoot, towCfg), ['tow']);
 
     const legacyRoot = join(tmp, 'legacy-vault');
     writeText(join(legacyRoot, 'Category-Dictionary.md'), '- `ai` : AI\n');
     mkdir(join(legacyRoot, '00_Inbox'));
-    const legacyCfg = readVaultConfig(legacyRoot);
+    const legacyCfg = readVaultSettings(legacyRoot);
     assert.deepEqual(vaultExcludes(legacyRoot, { ...legacyCfg, scope: 'vault' }), ['Category-Dictionary.md']);
 
     const missingMdRoot = join(tmp, 'missing-md-vault');
     writeText(join(missingMdRoot, 'tow.json'), '{"scope":"vault"}');
-    assert.deepEqual(vaultExcludes(missingMdRoot, readVaultConfig(missingMdRoot)), []);
+    assert.deepEqual(vaultExcludes(missingMdRoot, readVaultSettings(missingMdRoot)), []);
 
     const dotRoot = markVault(join(tmp, 'dot-vault'), 'dot', { scope: 'vault' });
     writeText(join(dotRoot, '.tow/category-dictionary.json'), '{}\n');
-    assert.deepEqual(vaultExcludes(dotRoot, readVaultConfig(dotRoot)), []);
+    assert.deepEqual(vaultExcludes(dotRoot, readVaultSettings(dotRoot)), []);
   });
 });
 
@@ -313,25 +318,40 @@ test('findVault reports a broken connection', () => {
     const project = join(tmp, 'project');
     mkdir(project);
 
-    assert.throws(() => findVault(project, { TOW_VAULT: join(home, 'missing') }, home), ConfigError);
+    assert.throws(() => findVault(project, { TOW_VAULT: join(home, 'missing') }, home), SettingsError);
 
     const fileTarget = join(tmp, 'not-a-dir');
     writeText(fileTarget, 'x');
-    assert.throws(() => findVault(project, { TOW_VAULT: fileTarget }, home), ConfigError);
+    assert.throws(() => findVault(project, { TOW_VAULT: fileTarget }, home), SettingsError);
 
     writeJson(join(home, '.tow/config.json'), { kind: 'user', vault, extra: 1 });
-    assert.throws(() => findVault(project, {}, home), ConfigError);
+    assert.throws(() => findVault(project, {}, home), SettingsError);
 
     writeJson(join(home, '.tow/config.json'), { kind: 'user', vault: 'relative/vault' });
-    assert.throws(() => findVault(project, {}, home), ConfigError);
+    assert.throws(() => findVault(project, {}, home), SettingsError);
 
     writeJson(join(home, '.tow/config.json'), { kind: 'project', vault });
-    assert.throws(() => findVault(project, {}, home), ConfigError);
+    assert.throws(() => findVault(project, {}, home), SettingsError);
 
     writeText(join(home, '.tow/config.json'), '{');
-    assert.throws(() => findVault(project, {}, home), ConfigError);
+    assert.throws(() => findVault(project, {}, home), SettingsError);
 
     writeJson(join(home, '.tow/config.json'), { kind: 'user', vault: join(tmp, 'deleted-vault') });
-    assert.throws(() => findVault(project, {}, home), ConfigError);
+    assert.throws(() => findVault(project, {}, home), SettingsError);
   });
+});
+
+test('vaultExcludes knows a folder by either form of its name', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'vscode-tow-names-')));
+  try {
+    for (const name of ['프로젝트', '개인']) mkdirSync(join(root, name.normalize('NFD')));
+    writeFileSync(join(root, '개인'.normalize('NFD'), 'a.md'), 'private');
+    writeFileSync(join(root, '프로젝트'.normalize('NFD'), 'b.md'), 'x');
+    // Linux has only the name that was made, and the settings have to say that one.
+    const projects = existsSync(join(root, '프로젝트')) ? '프로젝트' : '프로젝트'.normalize('NFD');
+    const exclude = vaultExcludes(root, { ...VAULT_DEFAULTS, projects });
+    assert.deepEqual(scan(root, { exclude }).notes.map(note => note.path), [`${projects}/b.md`]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
