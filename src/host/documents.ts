@@ -134,7 +134,7 @@ function named<T>(root: string, work: () => T): T {
     const stuck = error instanceof WriteError ? error.stuck.map(file => shownPath(root, file)) : [];
     const where = error instanceof WriteError ? `${shownPath(root, error.file)} can't be written: ` : '';
     // Paths of the core's messages are whole; the user knows the ones in the folder.
-    const message = errorMessage(error).replaceAll(root + sep, '');
+    const message = OVERLAY_FILES.reduce((text, name) => text.replaceAll(join(root, name), name), errorMessage(error)).replaceAll(root + sep, '');
     if (message.startsWith('Nothing was')) throw error;
     throw new Error(stuck.length > 0 ? `${where}${message}. These could not be put back: ${stuck.join(', ')}.` : `Nothing was changed: ${where}${message}`, { cause: error });
   }
