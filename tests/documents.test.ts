@@ -319,6 +319,29 @@ test('a rename that fails while it writes leaves the dictionary, the notes and .
       }
       assert.deepEqual(read(), before, failing);
     }
+
+    // When the dictionary can't be put back either, it stays whole.
+    const { writeFileSync: writeFile } = fs;
+    let full = false;
+    fs.writeSync = ((handle: number, content: Uint8Array, at: number, length: number, position?: number) => {
+      // Only notes are written at a position.
+      if (typeof position === 'number') { full = true; throw new Error('ENOSPC'); }
+      return write(handle, content, at, length, position);
+    }) as typeof write;
+    fs.writeFileSync = ((file: string, ...rest: [string]) => {
+      if (full) { writeFile(file, ''); throw new Error('ENOSPC'); }
+      writeFile(file, ...rest);
+    });
+    syncBuiltinESMExports();
+    try {
+      const { result } = rename();
+      assert.match(!result.ok && result.reason === 'invalid' ? result.message : 'saved', /could not be put back: \.tow\/tag-dictionary\.json/);
+    } finally {
+      Object.assign(fs, { writeSync: write, writeFileSync: writeFile });
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(files[2]!, 'utf8')) as object), ['new']);
+    json('.tow/tag-dictionary.json', base);
     assert.deepEqual(rename().updated, ['a.md', 'b.md']);
     assert.ok(read().every(content => content.includes('new')));
   });

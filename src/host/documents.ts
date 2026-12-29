@@ -1,8 +1,8 @@
-import { accessSync, constants, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import type { Change, Issue, RawDictionary } from 'tag-ontology';
 import {
-  OVERLAY_FILES, OverlayError, WriteError, inDocs, isInside, noteWrite, overlayIssues, planOverlayRename, readDictionary, readOverlay, readText, resolveLink, scan, shownPath, writeAll,
+  OVERLAY_FILES, OverlayError, WriteError, inDocs, isInside, noteWrite, overlayIssues, planOverlayRename, readDictionary, readOverlay, readText, replaceFile, resolveLink, scan, shownPath, writeAll,
 } from 'tag-ontology/vault';
 import { rewriteNoteTag } from 'tag-ontology/view';
 import { saveChanges, type SaveResult } from './dictionary.ts';
@@ -152,7 +152,7 @@ export function saveRename(
   } catch (error) {
     let message = errorMessage(error);
     try {
-      if (before !== null && readDictionary(file).hash === result.hash) writeFileSync(file, before);
+      if (before !== null && readDictionary(file).hash === result.hash) replaceFile(file, before);
     } catch {
       message += ` The dictionary has the new name already and could not be put back: ${shownPath(root, file)}.`;
     }
