@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import * as vscode from 'vscode';
 import { Ontology, isWellFormed } from 'tag-ontology';
-import { SettingsError, isInside, leadsOutMessage, shownPath } from 'tag-ontology/vault';
+import { SettingsError, isInside, leadsOutMessage, pathWithin, shownPath } from 'tag-ontology/vault';
 import { getLocale, resolveLocale, setLocale, t, tPlural, type ViewSettings } from 'tag-ontology/view';
 import { GraphPanelManager, type PendingSidebarView } from './graph-panels.ts';
 import { importChanges, missingBroader, saveChanges } from './host/dictionary.ts';
@@ -330,6 +330,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       project = undefined;
       vaultSnapshot = undefined;
       shownSnapshot = undefined;
+      syncVaultWatcher();
       return undefined;
     }
     const activeFolder = folder;
@@ -346,6 +347,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         project = nextProject;
         vaultSnapshot = nextVault;
         shownSnapshot = nextVault ?? nextProject;
+        syncVaultWatcher();
         if (shown === 'project') {
           const model = tryOntology(nextProject);
           if (model) {
@@ -621,43 +623,59 @@ export function activate(context: vscode.ExtensionContext): Api {
     void reload().catch(showError);
   };
 
-  let watcherDisposables: vscode.Disposable[] = [];
-  const disposeWatcher = (): void => {
-    for (const disposable of watcherDisposables) {
-      disposable.dispose();
-    }
-    watcherDisposables = [];
+  const scheduleReload = (): void => {
+    clearDebounce();
+    activeDebounce = setTimeout(() => {
+      activeDebounce = undefined;
+      reloadInBackground();
+    }, 300);
   };
+
+  const isSelfWrite = (relPath: string): boolean => {
+    const expiry = selfWrites.get(relPath);
+    if (expiry === undefined) return false;
+    if (expiry > Date.now()) return true;
+    selfWrites.delete(relPath);
+    return false;
+  };
+
+  const watchedPath = (root: string, uri: vscode.Uri, snapshot?: Snapshot): string | undefined => {
+    let relPath = relative(root, uri.fsPath).split(sep).join('/');
+    if (!relPath || relPath === '..' || relPath.startsWith('../') || isAbsolute(relPath)) {
+      relPath = pathWithin(root, uri.fsPath) ?? '';
+    }
+    if (!relPath) return undefined;
+    if (snapshot ? isWatched(relPath, snapshot) : isWatchedWithoutSnapshot(relPath)) return relPath;
+  };
+
+  const watchFiles = (root: vscode.WorkspaceFolder | string, onEvent: (uri: vscode.Uri) => void): vscode.Disposable => {
+    const watcher = vscode.workspace.createFileSystemWatcher(
+      new vscode.RelativePattern(typeof root === 'string' ? vscode.Uri.file(root) : root, '**/*.{md,json}'),
+    );
+    return vscode.Disposable.from(watcher, watcher.onDidCreate(onEvent), watcher.onDidChange(onEvent), watcher.onDidDelete(onEvent));
+  };
+
+  let projectWatcher: vscode.Disposable | undefined;
   const rebindWatcher = (): void => {
-    disposeWatcher();
-    if (!folder) return;
+    projectWatcher?.dispose();
     const watchedFolder = folder;
-    // ponytail: a connected vault outside the folder is not watched; it reloads on Reload or when switching views. Watch it if users edit the vault while VS Code is open.
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(watchedFolder, '**/*.{md,json}'));
-    const scheduleReload = (uri: vscode.Uri): void => {
-      const relPath = relative(watchedFolder.uri.fsPath, uri.fsPath).split(sep).join('/');
-      const expiry = selfWrites.get(relPath);
-      if (expiry !== undefined) {
-        if (expiry > Date.now()) {
-          return;
-        }
-        selfWrites.delete(relPath);
-      }
-      if (project ? !isWatched(relPath, project) : !isWatchedWithoutSnapshot(relPath)) {
-        return;
-      }
-      clearDebounce();
-      activeDebounce = setTimeout(() => {
-        activeDebounce = undefined;
-        reloadInBackground();
-      }, 300);
-    };
-    watcherDisposables = [
-      watcher,
-      watcher.onDidCreate(scheduleReload),
-      watcher.onDidChange(scheduleReload),
-      watcher.onDidDelete(scheduleReload),
-    ];
+    projectWatcher = watchedFolder && watchFiles(watchedFolder, uri => {
+      const relPath = watchedPath(watchedFolder.uri.fsPath, uri, project);
+      if (relPath === undefined || isSelfWrite(relPath)) return;
+      scheduleReload();
+    });
+  };
+
+  let vaultWatcher: vscode.Disposable | undefined;
+  let watchedVault: string | undefined;
+  const syncVaultWatcher = (): void => {
+    const root = vaultSnapshot?.root;
+    if (root === watchedVault) return;
+    vaultWatcher?.dispose();
+    watchedVault = root;
+    vaultWatcher = root === undefined ? undefined : watchFiles(root, uri => {
+      if (watchedPath(root, uri, vaultSnapshot) !== undefined) scheduleReload();
+    });
   };
 
   registerPaletteCommands(context, {
@@ -682,6 +700,16 @@ export function activate(context: vscode.ExtensionContext): Api {
         return readFileSync(real, 'utf8');
       },
     }),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      if (document.uri.scheme !== 'file' || !/\.(?:md|json)$/i.test(document.uri.path)) return;
+      const snapshot = shownSnapshot;
+      const root = snapshot?.root ?? folder?.uri.fsPath;
+      if (!root) return;
+      const relPath = watchedPath(root, document.uri, snapshot);
+      if (relPath === undefined) return;
+      if (snapshot?.source !== 'vault' && isSelfWrite(relPath)) return;
+      scheduleReload();
+    }),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (!event.affectsConfiguration('tagOntology')) {
         return;
@@ -702,6 +730,7 @@ export function activate(context: vscode.ExtensionContext): Api {
         selfWrites.clear();
         clearDebounce();
         rebindWatcher();
+        syncVaultWatcher();
         reloadInBackground();
       }
     }),
@@ -763,7 +792,7 @@ export function activate(context: vscode.ExtensionContext): Api {
       await reload();
     }),
     { dispose: clearDebounce },
-    { dispose: disposeWatcher },
+    { dispose: () => { projectWatcher?.dispose(); vaultWatcher?.dispose(); } },
     graphPanels,
   );
 

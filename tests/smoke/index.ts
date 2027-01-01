@@ -77,9 +77,55 @@ export async function run(): Promise<void> {
   await api.receive({ type: 'open-document', source: 'project', path: 'docs/guide.md' });
   assert.ok(vscode.window.activeTextEditor);
   isAt(vscode.window.activeTextEditor.document.uri.fsPath, join(projectRoot, 'docs/guide.md'));
+  // A project note inside the workspace must refresh after both editor saves and external edits.
+  const projectNote = join(projectRoot, 'docs/guide.md');
+  const originalProjectNote = readFileSync(projectNote, 'utf8');
+  const projectNotesWithRag = () => api.snapshot()?.documents.filter(doc => doc.tags.includes('rag')).length;
+  const waitForProjectRag = async (expected: number) => {
+    const deadline = Date.now() + 5000;
+    while (projectNotesWithRag() !== expected && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(projectNotesWithRag(), expected, 'project snapshot should reflect the note edit without Reload');
+  };
+  assert.equal(projectNotesWithRag(), 1);
+  try {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(projectNote));
+    const editor = await vscode.window.showTextDocument(doc);
+    assert.ok(await editor.edit(edit => { edit.insert(doc.positionAt(doc.getText().length), '\n#rag\n'); }));
+    assert.ok(await doc.save());
+    await waitForProjectRag(2);
+    writeFileSync(projectNote, originalProjectNote);
+    await waitForProjectRag(1);
+  } finally {
+    writeFileSync(projectNote, originalProjectNote);
+  }
   await api.receive({ type: 'show', source: 'vault' });
   assert.equal(api.snapshot()?.source, 'vault');
   assert.deepEqual(Object.keys(api.snapshot()!.raw as object), ['llm']);
+  // A connected vault outside the workspace must refresh after both editor saves and external edits.
+  const vaultNote = join(vaultRoot, 'notes/llm.md');
+  const originalVaultNote = readFileSync(vaultNote, 'utf8');
+  const vaultNotesWithRag = () => api.snapshot()?.documents.filter(doc => doc.tags.includes('rag')).length;
+  const waitForRag = async (expected: number) => {
+    const deadline = Date.now() + 5000;
+    while (vaultNotesWithRag() !== expected && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(vaultNotesWithRag(), expected, 'vault snapshot should reflect the note edit without Reload');
+  };
+  assert.equal(vaultNotesWithRag(), 0);
+  try {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(vaultNote));
+    const editor = await vscode.window.showTextDocument(doc);
+    assert.ok(await editor.edit(edit => { edit.insert(doc.positionAt(doc.getText().length), '\n#rag\n'); }));
+    assert.ok(await doc.save());
+    await waitForRag(1);
+    writeFileSync(vaultNote, originalVaultNote);
+    await waitForRag(0);
+  } finally {
+    writeFileSync(vaultNote, originalVaultNote);
+  }
   await api.receive({ type: 'open-document', source: 'vault', path: 'notes/llm.md' });
   const opened = vscode.window.activeTextEditor.document;
   assert.equal(opened.uri.scheme, 'tag-ontology-vault');

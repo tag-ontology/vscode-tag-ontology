@@ -11,6 +11,7 @@ export interface FormContext {
   model: Ontology;
   settings: ViewSettings;
   saving: boolean;
+  pending?: 'save' | 'delete';
   // Why the last save did not go through.
   notice?: string;
   focusInput: boolean;
@@ -173,9 +174,15 @@ export function drawForm(panel: HTMLElement, ctx: FormContext): void {
     status.textContent = tPlural('sidebar.unsavedChanges', state.changes);
     status.hidden = !state.changes;
     disable(save, !state.canSave);
+    if (ctx.saving && ctx.pending !== 'delete') save.setAttribute('aria-busy', 'true');
+    else save.removeAttribute('aria-busy');
     // Neither can run while a save is writing, so their buttons say so instead of opening a prompt that does nothing.
     disable(cancel, ctx.saving);
-    if (remove) disable(remove, ctx.saving);
+    if (remove) {
+      disable(remove, ctx.saving);
+      if (ctx.saving && ctx.pending === 'delete') remove.setAttribute('aria-busy', 'true');
+      else remove.removeAttribute('aria-busy');
+    }
   }
   sync();
 }
