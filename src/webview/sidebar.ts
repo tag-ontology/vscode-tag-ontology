@@ -7,7 +7,7 @@ import { deleteLines, nameProblem, savedOutcome, toChange, typed, type Mode } fr
 import { drawConfirm, drawForm } from './form.ts';
 import { START, current, dropTag, go, renameTag, step, type History, type PanelView } from './history.ts';
 import { buildIconSvg, iconButton, setButtonIcon, type IconName } from './icons.ts';
-import { checkSections, letterGroups, loadModel, navState, searchSuggestions, tagColor, type Button, type CheckSections, type GraphButtonMode, type Loaded } from './model.ts';
+import { aliasTaggedNotes, checkSections, letterGroups, loadModel, navState, searchSuggestions, tagColor, type Button, type CheckSections, type GraphButtonMode, type Loaded } from './model.ts';
 import { attachSuggest, isSubmitKey } from '@tag-ontology/ui/controls';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -340,7 +340,7 @@ export class Sidebar {
     this.panel.replaceChildren();
     this.syncNav(snapshot.source, this.loaded);
     drawForm(this.panel, {
-      mode, model, settings, focusInput, saving: !!this.pending, ...this.formNotice !== undefined && { notice: this.formNotice },
+      mode, model, settings, focusInput, saving: !!this.pending, ...this.pending && { pending: this.pending.kind }, ...this.formNotice !== undefined && { notice: this.formNotice },
       redraw: (focus = true) => { this.drawForm(focus); },
       save: () => { this.save(); },
       cancel: () => { this.cancel(); },
@@ -617,7 +617,14 @@ export class Sidebar {
       });
     }
     el(panel, 'p', { text: entry.description });
-    if (entry.aliases.length) el(panel, 'p', { cls: 'tag-ontology-muted', text: entry.aliases.join(' · ') });
+    if (entry.aliases.length) {
+      el(panel, 'p', { cls: 'tag-ontology-muted', text: entry.aliases.join(' · ') });
+      const aliasNotes = aliasTaggedNotes(model, tag).length;
+      el(panel, 'p', {
+        cls: 'tag-ontology-muted tag-ontology-alias-hint',
+        text: aliasNotes > 0 ? tPlural('sidebar.aliasNotesHint', aliasNotes, { tag }) : t('sidebar.aliasCountHint', { tag }),
+      });
+    }
     if (entry.facet) el(panel, 'p', { cls: 'tag-ontology-muted', text: `${t('sidebar.facet')}: ${entry.facet}` });
     const counts = model.counts(tag), related = model.related(tag), children = model.children.get(tag) ?? [], parents = entry.broader ?? [];
     el(panel, 'h4', { text: t('sidebar.directAndRollup', { direct: counts.direct, rollup: counts.rollup }) });
