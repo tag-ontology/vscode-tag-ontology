@@ -4,7 +4,7 @@ import { draftOf } from 'tag-ontology';
 import { DEFAULT_VIEW_SETTINGS, PALETTE, type ViewSettings } from 'tag-ontology/view';
 import type { Snapshot } from '../src/messages.ts';
 import { START, go } from '../src/webview/history.ts';
-import { checkSections, letterGroups, loadModel, nameSuggestions, navState, pickerSuggestions, searchSuggestions, tagColor } from '../src/webview/model.ts';
+import { aliasCollisionMessages, aliasTaggedNotes, checkSections, letterGroups, loadModel, nameSuggestions, navState, pickerExclusionHint, pickerSuggestions, searchSuggestions, tagColor } from '../src/webview/model.ts';
 
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   source: 'project', root: '/p', dictionary: { file: '/p/.tow/tag-dictionary.json', exists: true },
@@ -76,8 +76,23 @@ test('checkSections groups alias spellings, broader-with-narrower and unused tag
   const c = checkSections(loadModel(s, undefined).model!, s);
   assert.deepEqual(c.aliases, [{ tag: 'retrieval-augmented', canonical: 'rag', notes: ['a.md'] }]);
   assert.deepEqual(c.broader, [{ tag: 'llm', notes: ['b.md'] }]);
+  assert.deepEqual(c.unregistered.map(u => u.tag), ['ragg']);
   assert.ok(c.unregistered.find(u => u.tag === 'ragg')!.similar.includes('rag'));
   assert.deepEqual(c.unused, ['rag']);
+});
+
+test('guidance helpers exclude aliases from candidates, detect collisions, report alias notes, and explain cycles', () => {
+  const raw = {
+    animal: { description: 'A', broader: [] },
+    mammal: { description: 'M', broader: ['animal'] },
+    cat: { description: 'C', broader: ['mammal'], aliases: ['feline'] },
+    dog: { description: 'D', broader: ['mammal'] },
+  };
+  const { model } = loadModel(snap({ raw, documents: [{ path: 'a.md', tags: ['feline', 'new-tag'], links: [] }, { path: 'b.md', tags: ['cat', 'feline'], links: [] }] }), undefined);
+  assert.deepEqual(nameSuggestions(model!, ''), [{ tag: 'new-tag', notes: 1 }]);
+  assert.deepEqual(aliasTaggedNotes(model!, 'cat'), ['a.md']);
+  assert.equal(aliasCollisionMessages(raw, { ...draftOf(raw, 'cat'), aliases: ['feline', 'dog'] }, 'cat').length, 1);
+  assert.match(pickerExclusionHint(model!, raw, 'mammal', draftOf(raw, 'mammal'), 'parents', 'cat') ?? '', /cycle/i);
 });
 
 test('navState hides add and edit while the vault is shown', () => {

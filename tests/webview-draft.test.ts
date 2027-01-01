@@ -23,7 +23,7 @@ test('formStatus reports a duplicate name and the kebab rule', () => {
   const dup = formStatus({ kind: 'new', base, draft: { ...emptyDraft(), name: 'A' } }, 0, false, false);
   assert.deepEqual([dup.isError, dup.canSave, dup.message], [true, false, '#a is already in the dictionary.']);
   const kebab = formStatus({ kind: 'new', base, draft: { ...emptyDraft(), name: 'NewTag' } }, 0, true, false);
-  assert.equal(kebab.message, 'Use lowercase letters and digits joined by hyphens (kebab-case tag names are on in settings).');
+  assert.equal(kebab.message, 'Use ASCII lowercase letters (a–z), digits (0–9), and hyphens (-). Turn off "Kebab-case tag names" in settings to allow other scripts.');
 });
 
 test('formStatus: a rename warns about the notes and an unchanged form cannot save', () => {
