@@ -2,11 +2,23 @@
 
 ## Unreleased
 
+## 0.5.0 — 2027-01-02
+
+Fixes automatic refresh on note saves and connected vault edits, adds live alias collision warnings, alias counting guidance, and cycle-prevention hints, and clarifies kebab-case validation. Built on `tag-ontology` `0.11.0` and `@tag-ontology/ui` `0.2.1`. Requires VS Code `1.90.0+`.
+
+### Added
+
 - **Alias collision warnings:** Warn live in the tag edit form when an alias matches an existing canonical tag, another tag's alias, or duplicates another alias on the same tag (without blocking Save).
-- **Alias counting guidance & candidate filtering:** Show a hint on tags with aliases explaining that aliases are search-only and flagging notes tagged with an alias instead of the canonical tag; exclude alias spellings from New tag suggestions and the Dictionary check "Not in dictionary" list.
+- **Alias counting guidance:** Show a hint on tags with aliases explaining that aliases are search-only and flagging notes tagged with an alias instead of the canonical tag.
 - **Cycle-prevention hints:** Show why a searched tag is excluded from parent/child pickers when adding it would create a cycle, link to itself, or duplicate an existing link.
-- **Kebab-case error message:** Clarified that kebab-case restricts names to ASCII `a–z`, `0–9`, and `-` and pointed to the setting to turn off for other scripts.
+
+### Fixed
+
 - **Automatic refresh on note edits and connected vault changes:** Watch the active connected vault folder for external edits and trigger reloads on VS Code document saves, so tag counts and open tag details update without running Reload.
+- **Alias candidates in Dictionary check and New tag:** Exclude alias spellings from New tag suggestions and the Dictionary check "Not in dictionary" list.
+- **Kebab-case error message:** Clarified that kebab-case restricts names to ASCII `a–z`, `0–9`, and `-` and pointed to the setting to turn off for other scripts.
+
+[Full changelog](https://github.com/tag-ontology/vscode-tag-ontology/compare/0.4.0...0.5.0)
 
 ## 0.4.0 — 2026-12-30
 
