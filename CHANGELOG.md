@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Alias collision warnings:** Warn live in the tag edit form when an alias matches an existing canonical tag, another tag's alias, or duplicates another alias on the same tag (without blocking Save).
+- **Alias counting guidance & candidate filtering:** Show a hint on tags with aliases explaining that aliases are search-only and flagging notes tagged with an alias instead of the canonical tag; exclude alias spellings from New tag suggestions and the Dictionary check "Not in dictionary" list.
+- **Cycle-prevention hints:** Show why a searched tag is excluded from parent/child pickers when adding it would create a cycle, link to itself, or duplicate an existing link.
+- **Kebab-case error message:** Clarified that kebab-case restricts names to ASCII `a–z`, `0–9`, and `-` and pointed to the setting to turn off for other scripts.
 - **Automatic refresh on note edits and connected vault changes:** Watch the active connected vault folder for external edits and trigger reloads on VS Code document saves, so tag counts and open tag details update without running Reload.
 
 ## 0.4.0 — 2026-12-30

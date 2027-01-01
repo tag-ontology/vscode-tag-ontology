@@ -9,6 +9,7 @@ body {
   --text-muted: var(--vscode-descriptionForeground);
   --text-faint: var(--vscode-disabledForeground);
   --text-accent: var(--vscode-textLink-foreground);
+  --text-warning: var(--vscode-editorWarning-foreground, #cca700);
   --text-error: var(--vscode-errorForeground);
   --interactive-accent: var(--vscode-button-background);
   --color-accent: var(--vscode-button-background);

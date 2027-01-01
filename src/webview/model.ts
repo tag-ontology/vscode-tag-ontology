@@ -1,10 +1,13 @@
 import { Ontology, isShapeIssue, usage, type Issue } from 'tag-ontology';
 import {
+  aliasCollisionMessages,
+  aliasTaggedNotes,
   groupNonCanonical,
   groupRedundant,
   hierarchyColor,
   letterGroups,
   nameSuggestions,
+  pickerExclusionHint,
   pickerSuggestions,
   searchSuggestions,
   type ListKey,
@@ -15,7 +18,7 @@ import {
 import type { GraphMode, Snapshot, Source } from '../messages.ts';
 import { current, type History } from './history.ts';
 
-export { letterGroups, nameSuggestions, pickerSuggestions, searchSuggestions, type ListKey };
+export { aliasCollisionMessages, aliasTaggedNotes, letterGroups, nameSuggestions, pickerExclusionHint, pickerSuggestions, searchSuggestions, type ListKey };
 
 export interface Loaded { key: string; missing: boolean; model?: Ontology; error?: string }
 
@@ -51,9 +54,15 @@ export interface CheckSections {
 export function checkSections(model: Ontology, snapshot: Snapshot): CheckSections {
   let found: ReturnType<typeof usage> | undefined;
   try { found = usage(snapshot.raw, snapshot.documents); } catch { /* the dictionary has errors; the model's own findings remain */ }
+  const aliases = new Set([...model.entries.values()].flatMap(entry => entry.aliases.map(alias => alias.normalize('NFC').toLowerCase())));
+  const unregistered = found
+    ? found.unregistered
+    : [...model.unregistered]
+        .filter(([tag]) => !aliases.has(tag.normalize('NFC').toLowerCase()))
+        .map(([tag, notes]) => ({ tag, notes, similar: [] }));
   return {
     problems: snapshot.issues,
-    unregistered: [...model.unregistered].map(([tag, notes]) => ({ tag, notes, similar: found?.unregistered.find(item => item.tag === tag)?.similar ?? [] })),
+    unregistered,
     aliases: found ? groupNonCanonical(found.nonCanonical) : [],
     broader: found ? groupRedundant(found.redundant) : [],
     unused: model.unused,

@@ -1,9 +1,9 @@
 import { normalizeName, type Ontology } from 'tag-ontology';
 import { t, tPlural, type ViewSettings } from 'tag-ontology/view';
 import { el } from './dom.ts';
-import { formStatus, type Mode } from './draft.ts';
+import { formStatus, typed, type Mode } from './draft.ts';
 import { iconButton } from './icons.ts';
-import { nameSuggestions, pickerSuggestions, tagColor, type ListKey } from './model.ts';
+import { aliasCollisionMessages, nameSuggestions, pickerExclusionHint, pickerSuggestions, tagColor, type ListKey } from './model.ts';
 import { attachSuggest, isSubmitKey } from '@tag-ontology/ui/controls';
 
 export interface FormContext {
@@ -104,9 +104,19 @@ export function drawForm(panel: HTMLElement, ctx: FormContext): void {
     if (!opener(list, kind, placeholder)) return;
     const input = el(form, 'input', { attrs: { type: 'text', placeholder } });
     input.value = mode.query ?? '';
-    input.addEventListener('input', () => { mode.query = input.value; });
     attachSuggest(input, query => pickerSuggestions(model, base, tag, mode.draft, kind, query),
       chosen => { mode.draft[kind] = [...mode.draft[kind], chosen]; mode.query = ''; ctx.redraw(); });
+    const hint = el(form, 'div', { cls: 'tag-ontology-hint', attrs: { role: 'status' } });
+    const syncHint = () => {
+      const message = pickerExclusionHint(model, base, tag, mode.draft, kind, input.value);
+      hint.textContent = message ?? '';
+      hint.hidden = !message;
+    };
+    input.addEventListener('input', () => { mode.query = input.value; syncHint(); });
+    input.addEventListener('keydown', event => {
+      if (isSubmitKey(event)) syncHint();
+    });
+    syncHint();
     if (focusInput) input.focus();
   };
   const describe = () => {
@@ -116,22 +126,26 @@ export function drawForm(panel: HTMLElement, ctx: FormContext): void {
     description.value = draft.description;
     description.addEventListener('input', () => { draft.description = description.value; sync(); });
   };
+  let aliasWarn: HTMLElement | undefined;
   const aliases = () => {
     el(form, 'label', { text: t('sidebar.aliases') });
     const list = chips(draft.aliases, item => item, item => { draft.aliases = draft.aliases.filter(other => other !== item); });
     const aliasPlaceholder = t('sidebar.addAlias');
-    if (!opener(list, 'aliases', aliasPlaceholder)) return;
-    const alias = el(form, 'input', { attrs: { type: 'text', placeholder: aliasPlaceholder } });
-    alias.value = mode.alias ?? '';
-    alias.addEventListener('input', () => { mode.alias = alias.value; sync(); });
-    alias.addEventListener('keydown', event => {
-      const value = alias.value.trim();
-      if (!isSubmitKey(event) || !value) return;
-      if (!draft.aliases.includes(value)) draft.aliases = [...draft.aliases, value];
-      mode.alias = '';
-      ctx.redraw();
-    });
-    if (focusInput) alias.focus();
+    if (opener(list, 'aliases', aliasPlaceholder)) {
+      const alias = el(form, 'input', { attrs: { type: 'text', placeholder: aliasPlaceholder } });
+      alias.value = mode.alias ?? '';
+      alias.addEventListener('input', () => { mode.alias = alias.value; sync(); });
+      alias.addEventListener('keydown', event => {
+        const value = alias.value.trim();
+        if (!isSubmitKey(event) || !value) return;
+        if (!draft.aliases.includes(value)) draft.aliases = [...draft.aliases, value];
+        mode.alias = '';
+        ctx.redraw();
+      });
+      if (focusInput) alias.focus();
+    }
+    aliasWarn = el(form, 'div', { cls: 'tag-ontology-warning', attrs: { role: 'status' } });
+    aliasWarn.hidden = true;
   };
   const facet = () => {
     const facetLabel = t('sidebar.facet');
@@ -171,6 +185,12 @@ export function drawForm(panel: HTMLElement, ctx: FormContext): void {
     if (updateRow) updateRow.hidden = !(tag !== undefined && draft.name.normalize('NFC').toLowerCase() !== tag.normalize('NFC').toLowerCase() && notes > 0) || state.isError;
     note.className = state.isError ? 'tag-ontology-error' : 'tag-ontology-hint';
     note.textContent = state.message;
+    if (aliasWarn) {
+      const warnings = aliasCollisionMessages(base, typed(mode), tag);
+      aliasWarn.replaceChildren();
+      aliasWarn.hidden = warnings.length === 0;
+      for (const warning of warnings) el(aliasWarn, 'div', { text: warning });
+    }
     status.textContent = tPlural('sidebar.unsavedChanges', state.changes);
     status.hidden = !state.changes;
     disable(save, !state.canSave);
