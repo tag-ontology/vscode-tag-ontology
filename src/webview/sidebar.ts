@@ -340,7 +340,7 @@ export class Sidebar {
     this.panel.replaceChildren();
     this.syncNav(snapshot.source, this.loaded);
     drawForm(this.panel, {
-      mode, model, settings, focusInput, saving: !!this.pending, ...this.formNotice !== undefined && { notice: this.formNotice },
+      mode, model, settings, focusInput, saving: !!this.pending, ...this.pending && { pending: this.pending.kind }, ...this.formNotice !== undefined && { notice: this.formNotice },
       redraw: (focus = true) => { this.drawForm(focus); },
       save: () => { this.save(); },
       cancel: () => { this.cancel(); },

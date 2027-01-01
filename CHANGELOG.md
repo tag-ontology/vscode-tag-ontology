@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Automatic refresh on note edits and connected vault changes:** Watch the active connected vault folder for external edits and trigger reloads on VS Code document saves, so tag counts and open tag details update without running Reload.
+
 ## 0.4.0 — 2026-12-30
 
 Hardens workspace trust, virtual vault note access, webview isolation, and Unicode NFC matching while improving graph performance, light theme rendering, and 2D context menus. Built on `tag-ontology` `0.10.0` and `@tag-ontology/ui` `0.2.0`. Requires VS Code `1.90.0+`.
